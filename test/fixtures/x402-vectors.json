@@ -1,0 +1,67 @@
+{
+  "comment": "EIP-3009 TransferWithAuthorization reference vectors (viem 2 signTypedData, RFC 6979). Test key only — never fund it.",
+  "private_key": "0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318",
+  "from": "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23",
+  "vectors": [
+    {
+      "name": "base",
+      "network": "eip155:8453",
+      "domain": {
+        "name": "USD Coin",
+        "version": "2",
+        "chainId": 8453,
+        "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      },
+      "message": {
+        "from": "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23",
+        "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+        "value": "10000",
+        "validAfter": "1764252000",
+        "validBefore": "1764252660",
+        "nonce": "0x9f1c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "digest": "0xbec0cf7cea1bd353aae1c79d8f8ccf59a4df40553ae54eb9be77bd83edbbc2f1",
+      "signature": "0xf107c9f6666010bdb1532720413ae2577029afd852e2a338f3580e7ed1f879ba1f354e12570668f4dbbd24d0195ca00f84a5fee3e14c7166d9338a176e2c2d741c"
+    },
+    {
+      "name": "polygon",
+      "network": "eip155:137",
+      "domain": {
+        "name": "USD Coin",
+        "version": "2",
+        "chainId": 137,
+        "verifyingContract": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
+      },
+      "message": {
+        "from": "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23",
+        "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+        "value": "10000",
+        "validAfter": "1764252000",
+        "validBefore": "1764252660",
+        "nonce": "0x9f1c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "digest": "0xe258691fb991e179b62a69897e0dbec105a2808ca43c67b37a93dba727929f8f",
+      "signature": "0x61eed0821ded116a355d44545e17e673ada245d3ed23552625b47702c99436c671e3856de55a3e7c2092ced7e582a3804e7f3c274ed582d18084befdb353192b1b"
+    },
+    {
+      "name": "base_sepolia",
+      "network": "eip155:84532",
+      "domain": {
+        "name": "USDC",
+        "version": "2",
+        "chainId": 84532,
+        "verifyingContract": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+      },
+      "message": {
+        "from": "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23",
+        "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+        "value": "10000",
+        "validAfter": "1764252000",
+        "validBefore": "1764252660",
+        "nonce": "0x9f1c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "digest": "0xd3ac5855137a8fab87dbb036878e4fb05d77d2535703bf10f4b2d6044594aff0",
+      "signature": "0xd3e64cf66003cc44e2931495372bf8e25c54f7795d24b37a9d1809de9bfb76741eacd35d772e56fc33d381cba16f8014de36cb65d4155d77cb9fb0b5243fed241c"
+    }
+  ]
+}

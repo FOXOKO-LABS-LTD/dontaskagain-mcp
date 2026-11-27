@@ -504,7 +504,7 @@ test('preview: TRON addresses compared case-sensitively, EVM not; honest decisio
 
 test('engines: the minimum Node is the one the tests need (>= 20.19)', () => {
   assert.equal(PKG.engines.node, '>=20.19');
-  assert.equal(PKG.version, '0.1.6');
+  assert.equal(PKG.version, '0.1.7');
 });
 
 test('misc: "__proto__" ids are ordinary keys', async () => {

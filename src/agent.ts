@@ -15,13 +15,14 @@ import {
   type KeyFile, type LocalRequest, type State,
 } from './store.js';
 import { canonical, dict, E2EError, isFinal, reached, statusRank, UNKNOWN, untrusted, uuid } from './util.js';
-import { validateIntent } from './validate.js';
+import { validateIntent, type Spend } from './validate.js';
+import { checkMethod, checkPayUrl, checkX402, paymentRequiredHash, type X402Check } from './x402.js';
 
 export { E2EError } from './util.js';
 
-export const VERSION = '0.1.6';
-/** Types an E2E request can have (x402_pay is not executed end-to-end: the wallet answers E2E_TYPE_UNSUPPORTED). */
-export const TYPES = ['transfer', 'swap', 'bridge', 'refuel'] as const;
+export const VERSION = '0.1.7';
+/** Types an E2E request can have (0.1.7: x402_pay — a seller's HTTP 402, every payment signed by the human in its own window). */
+export const TYPES = ['transfer', 'swap', 'bridge', 'refuel', 'x402_pay'] as const;
 
 export const WALLET_ID_RE = /^wal_[A-Za-z0-9_-]{1,64}$/;
 export const REQUEST_ID_RE = /^awr_[A-Za-z0-9_-]{1,64}$/;
@@ -35,10 +36,11 @@ export const FIELDS_BY_TYPE: Record<string, string[]> = {
   swap: ['asset_in', 'asset_out', 'amount_in', 'slippage_bps', 'resources'],
   bridge: ['from_network', 'to_network', 'asset', 'amount', 'mode', 'delivery'],
   refuel: ['from_network', 'to_network', 'amount_eth'],
+  x402_pay: ['url', 'method', 'payment_required', 'max_amount', 'accept_index'],
 };
 const TOOL_FIELDS = ['wait_seconds'];
 const STRING_FIELDS = ['account', 'network', 'asset', 'to', 'from_network', 'to_network', 'mode', 'delivery', 'asset_in', 'asset_out'];
-const AMOUNT_FIELDS = ['amount', 'amount_in', 'amount_eth'];
+const AMOUNT_FIELDS = ['amount', 'amount_in', 'amount_eth', 'max_amount'];
 
 export interface Config {
   url: string; token: string; walletBundle?: string; walletId?: string; pairCode?: string; home: string;
@@ -345,11 +347,18 @@ export class Agent {
         const req = p.request;
         if (!req || typeof req !== 'object' || typeof req.request_id !== 'string' || !REQUEST_ID_RE.test(req.request_id) || typeof req.status !== 'string') return;
         const ev = { at, event: String(p.event ?? 'request.status').slice(0, 40), status: req.status, seq };
+        // the raw 402 is not kept here (only its hash); the payment header stays only in x402.payment_signature
+        if (req.intent && typeof req.intent === 'object' && 'payment_required' in req.intent) {
+          const { payment_required, ...rest } = req.intent;
+          req.intent = { ...rest, payment_required_sha256: rest.payment_required_sha256 ?? paymentRequiredHash(payment_required) };
+        }
         const lr = this.state.requests[req.request_id];
         if (lr) {
           const cur = String(lr.request.status);
           if (isFinal(cur) && req.status !== cur) { this.log(`ignored status ${req.status} for ${req.request_id}: it is already ${cur}`); return; }
           if (statusRank(req.status) < statusRank(cur)) { this.log(`ignored status ${req.status} for ${req.request_id}: it is already ${cur} (statuses do not go back)`); return; }
+          const sha = lr.request.intent?.payment_required_sha256;
+          if (sha && req.intent && typeof req.intent === 'object' && !req.intent.payment_required_sha256) req.intent = { ...req.intent, payment_required_sha256: sha };
           lr.request = { ...lr.request, ...req, request_id: lr.request.request_id, e2e: { ...(lr.request.e2e ?? {}), ...(req.e2e ?? {}), delivered_to_wallet: true } };
           lr.events.push(ev);
         } else {
@@ -365,7 +374,8 @@ export class Agent {
         if (!lr) { this.log(`wallet error ${code} for an unknown reference`); return; }
         if (!isFinal(lr.request.status)) {
           lr.request.status = 'failed';
-          lr.request.error = { code, message: untrusted(p.message, 300) ?? '' };
+          const detail = cleanDetail(p.detail);
+          lr.request.error = { code, message: untrusted(p.message, 300) ?? '', ...(detail && Object.keys(detail).length ? { detail } : {}) };
         }
         lr.request.e2e = { ...(lr.request.e2e ?? {}), delivered_to_wallet: true };
         lr.events.push({ at, event: 'request.status', status: lr.request.status, seq });
@@ -433,6 +443,14 @@ export class Agent {
       if (!TOOL_FIELDS.includes(k)) body[k] = v;
     }
     for (const k of STRING_FIELDS) if (body[k] !== undefined && (typeof body[k] !== 'string' || body[k].length > 128)) throw new E2EError('BAD_REQUEST', `${k} must be a string (≤ 128 characters)`, { field: k });
+    if (type === 'x402_pay') {
+      body.url = checkPayUrl(body.url).href;
+      body.method = checkMethod(body.method);
+      if (typeof body.payment_required !== 'string' && (typeof body.payment_required !== 'object' || body.payment_required === null || Array.isArray(body.payment_required))) {
+        throw new E2EError('BAD_REQUEST', 'payment_required is required: the PAYMENT-REQUIRED header value, unchanged (or the JSON body of the 402)', { field: 'payment_required' });
+      }
+      if (body.accept_index !== undefined && !Number.isInteger(body.accept_index)) throw new E2EError('BAD_REQUEST', 'accept_index: integer 0…63', { field: 'accept_index' });
+    }
     for (const k of AMOUNT_FIELDS) {
       if (body[k] === undefined) continue;
       if (typeof body[k] === 'number' && Number.isFinite(body[k])) body[k] = String(body[k]);
@@ -448,8 +466,10 @@ export class Agent {
     if (body.client_request_id !== undefined && (typeof body.client_request_id !== 'string' || !/^[\x21-\x7e]{1,128}$/.test(body.client_request_id))) throw new E2EError('BAD_REQUEST', 'client_request_id: ≤128 ASCII characters, no spaces', { field: 'client_request_id' });
     if (body.metadata !== undefined && JSON.stringify(body.metadata).length > 2048) throw new E2EError('BAD_REQUEST', 'metadata is larger than 2 KB', { field: 'metadata' });
     if (body.resources !== undefined && JSON.stringify(body.resources).length > 1024) throw new E2EError('BAD_REQUEST', 'resources is larger than 1 KB', { field: 'resources' });
-    const exp = body.expires_in === undefined ? 3600 : Number(body.expires_in);
-    if (!Number.isInteger(exp) || exp < 60 || exp > 86400) throw new E2EError('BAD_EXPIRES', 'expires_in: 60…86400 seconds', { field: 'expires_in' });
+    // x402_pay: a seller's price is short-lived — 600 s by default, at most an hour
+    const [expDef, expMax] = type === 'x402_pay' ? [600, 3600] : [3600, 86400];
+    const exp = body.expires_in === undefined ? expDef : Number(body.expires_in);
+    if (!Number.isInteger(exp) || exp < 60 || exp > expMax) throw new E2EError('BAD_EXPIRES', `expires_in: 60…${expMax} seconds`, { field: 'expires_in' });
     if (type === 'transfer' && (!body.to || !body.amount || !body.asset)) throw new E2EError('BAD_REQUEST', 'transfer needs asset, to, amount', { field: 'to' });
     let account: any = null;
     const ag = view?.agent;
@@ -465,8 +485,19 @@ export class Agent {
       if (Array.isArray(ag.allowed_types) && !ag.allowed_types.includes(type)) throw new E2EError('TYPE_NOT_ALLOWED', `type ${type} is not allowed for this agent (the human sets it in the wallet)`, { allowed_types: ag.allowed_types });
     }
     // 0.1.5: network served, asset listed, amount precision, recipient format — the wallet's codes, before any window
-    const spend = validateIntent(type, body, account);
-    return { body, type, account, expiresIn: exp, spend };
+    let spend: Spend | null;
+    let x402: X402Check | undefined;
+    if (type === 'x402_pay') {
+      x402 = checkX402(body, view, account, this.pendingPayment());
+      spend = { network: x402.terms.network, asset: 'USDC', amount: x402.terms.amount, raw: BigInt(x402.terms.amount_raw), decimals: 6 };
+    } else spend = validateIntent(type, body, account);
+    return { body, type, account, expiresIn: exp, spend, x402 };
+  }
+
+  /** A pending x402_pay of this agent (one payment at a time), as shown now. */
+  pendingPayment(): string | undefined {
+    for (const r of Object.values(this.state.requests)) if (r.request.type === 'x402_pay' && shownRequest(r.request).status === 'pending') return r.request.request_id;
+    return undefined;
   }
 
   async createRequest(args: Record<string, any>): Promise<{ lr: LocalRequest; replay: boolean }> {
@@ -480,7 +511,7 @@ export class Agent {
         : 'this agent key is not paired with the wallet: reconnect the agent from the wallet (command with DAA_PAIR)');
     }
     const view = await this.view().catch(() => this.state.view?.payload ?? null);
-    const { body, type, account, expiresIn } = this.check(args, view, true);
+    const { body, type, account, expiresIn, x402 } = this.check(args, view, true);
     body.client_request_id ??= 'mcp-' + uuid();
     const { metadata, ...forHash } = body;
     const bodyHash = sha256hex(canonical(forHash));
@@ -493,11 +524,12 @@ export class Agent {
     const env = this.sealToWallet(payload);
     const intent: Record<string, any> = {};
     for (const [k, v] of Object.entries(rest)) if (!['type', 'account', 'network', 'reason', 'metadata', 'client_request_id'].includes(k)) intent[k] = v;
+    if (type === 'x402_pay') { intent.payment_required_sha256 = paymentRequiredHash(intent.payment_required); delete intent.payment_required; }
     const request: Record<string, any> = {
       schema_version: '1', request_id, client_request_id: body.client_request_id,
       agent: { id: this.agentId, name: view?.agent?.name ?? this.kf.paired?.name ?? null },
       account: account ? { id: account.id, name: account.name ?? null } : (body.account ? { id: body.account } : null),
-      type, network: body.network ?? (type === 'swap' ? 'tron' : null), intent, reason: body.reason, metadata: metadata ?? {},
+      type, network: body.network ?? x402?.terms.network ?? (type === 'swap' ? 'tron' : null), intent, reason: body.reason, metadata: metadata ?? {},
       status: 'pending', created_at, expires_at,
       e2e: { envelope_id: env.id, delivered_to_wallet: false, signed_by: 'agent_key', agent_fp: this.kf.fp },
     };
@@ -561,4 +593,25 @@ export class Agent {
     const lr = this.state.requests[requestId] ?? lr0;
     return { request: shownRequest(lr.request), events: lr.events.slice(n0) };
   }
+}
+
+/** A wallet error detail as data: plain keys, numbers, booleans, short cleaned strings, depth ≤ 3. */
+export function cleanDetail(v: unknown, depth = 0): any {
+  if (depth > 3) return undefined;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') return untrusted(v, 300);
+  if (Array.isArray(v)) return v.slice(0, 20).map((x) => cleanDetail(x, depth + 1)).filter((x) => x !== undefined);
+  if (v && typeof v === 'object') {
+    const o: Record<string, any> = {};
+    let n = 0;
+    for (const [k, x] of Object.entries(v)) {
+      if (++n > 40) break;
+      if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) continue;
+      const c = cleanDetail(x, depth + 1);
+      if (c !== undefined) o[k] = c;
+    }
+    return o;
+  }
+  return undefined;
 }

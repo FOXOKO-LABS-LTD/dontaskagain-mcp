@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.7 — 2026-11-28
+- Paying an HTTP 402 (x402 v2, scheme `exact`, USDC with EIP-3009 on Base, Arbitrum, Optimism, Polygon, Avalanche,
+  Ethereum): `wallet_request` / `wallet_preview` with `type: "x402_pay"` (`url`, `method`, `payment_required` as
+  received, `max_amount`, `network` or `accept_index`; `expires_in` 600 s by default, at most 3600). Every payment is
+  a separate window signed by the human; the package never signs.
+- New tool `wallet_x402_fetch`: makes the request on this machine, asks the wallet on a 402, waits for the human,
+  repeats the request once with `PAYMENT-SIGNATURE` and returns the answer (marked as the seller's data); continues by
+  `request_id`; a new 402 after paying is `X402_PAYMENT_REFUSED`, never a second payment. Guard against requests into
+  local networks: https only, every resolved address checked at every connection, same-origin redirects only, bounded
+  request and answer, no cookies, no proxies.
+- Local checks before any window with the wallet's codes: `X402_UNSUPPORTED`, `X402_UNSAFE`, `X402_BAD_PAYLOAD`,
+  `X402_RESOURCE_MISMATCH`, `X402_ABOVE_MAX`, `X402_OVER_CAP` (the per-payment ceiling the human set, 1 USDC by
+  default), `X402_PENDING_EXISTS`; hints for these and for `X402_INSUFFICIENT_FUNDS`, `X402_UNUSED_EXPIRED`,
+  `X402_PAYMENT_REFUSED`, `X402_FETCH_*`, `E2E_TYPE_UNSUPPORTED`. `wallet_request` for `x402_pay` returns at `signed`.
+- Wallet errors may carry `detail` (cleaned: plain keys, numbers, short strings); the `X402_OVER_CAP` hint names the
+  price and the ceiling. The raw 402 is not kept in the local state (only its hash).
+
 ## 0.1.6 — 2026-11-27
 - Transfers on two more networks: `evm:56` (BNB Chain: BNB, USDT, USDC) and `evm:43114` (Avalanche: AVAX, USDC,
   USDT). On BNB Chain USDT and USDC have 18 decimals (not 6); BNB and AVAX have 18.

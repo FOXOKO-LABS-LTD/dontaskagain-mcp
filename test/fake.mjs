@@ -69,14 +69,14 @@ export function fakeMailbox({ walletId = 'wal_test0001', walletKeys, agents }) {
 }
 
 /** Fake extension: pairing with a code, view, and a programmable answer to each request. */
-export function fakeExtension({ box, walletId = 'wal_test0001', walletPriv, codes, onRequest }) {
+export function fakeExtension({ box, walletId = 'wal_test0001', walletPriv, codes, onRequest, agentExtra = {}, viewExtra = {} }) {
   const W = { sig_priv: walletPriv.sig, kex_priv: walletPriv.kex, sig: c.ed25519Pub(walletPriv.sig), kex: c.x25519Pub(walletPriv.kex) };
   const wfp = c.fingerprint(W.sig, W.kex);
   const bound = {};        // agentId -> {sig, kex}
   const seen = [];
   const rejected = [];
   const sealTo = (agentId, payload) => c.seal({ wallet_id: walletId, from: 'wallet', to: agentId, payload, senderSigPriv: W.sig_priv, recipientKexPub: bound[agentId].kex });
-  const view = (agentId, extra = {}) => ({ t: 'view', version: 1, wallet_id: walletId, agent: { id: agentId, name: 'claude-bot', accounts: [{ id: 'acc_main0001', name: 'main', addresses: { tron: 'TSZuTestAddr' } }], default_account: 'acc_main0001', allowed_types: ['transfer', 'swap'], rules: {} }, address_book: [{ id: 'ab_1', label: 'Склад', network: 'tron', address: 'TDp9tmfuQhS2SB7Kzhp3FzexghLAZnUqFb' }], networks_trusted: ['tron'], global: {}, ...extra });
+  const view = (agentId, extra = {}) => ({ t: 'view', version: 1, wallet_id: walletId, agent: { id: agentId, name: 'claude-bot', accounts: [{ id: 'acc_main0001', name: 'main', addresses: { tron: 'TSZuTestAddr' } }], default_account: 'acc_main0001', allowed_types: ['transfer', 'swap'], rules: {}, ...agentExtra }, address_book: [{ id: 'ab_1', label: 'Склад', network: 'tron', address: 'TDp9tmfuQhS2SB7Kzhp3FzexghLAZnUqFb' }], networks_trusted: ['tron'], global: {}, ...viewExtra, ...extra });
   box.ev.on('wallet', ({ envelope: env }) => {
     try {
       if (!bound[env.from]) {
@@ -94,9 +94,10 @@ export function fakeExtension({ box, walletId = 'wal_test0001', walletPriv, code
       const p = c.open(env, { senderSigPub: bound[env.from].sig, recipientKexPriv: W.kex_priv });
       seen.push({ from: env.from, payload: p });
       if (p.t === 'request') {
-        const req = { schema_version: '1', request_id: p.request_id, client_request_id: p.client_request_id, agent: { id: env.from, name: 'claude-bot' }, type: p.type, network: p.network, intent: { asset: p.asset, to: p.to, amount: p.amount }, reason: p.reason, created_at: p.created_at, expires_at: p.expires_at, status: 'pending' };
+        const intent = p.type === 'x402_pay' ? { url: p.url, method: p.method, max_amount: p.max_amount, payment_required: p.payment_required } : { asset: p.asset, to: p.to, amount: p.amount };
+        const req = { schema_version: '1', request_id: p.request_id, client_request_id: p.client_request_id, agent: { id: env.from, name: 'claude-bot' }, type: p.type, network: p.network, intent, reason: p.reason, created_at: p.created_at, expires_at: p.expires_at, status: 'pending' };
         box.pushToAgent(env.from, sealTo(env.from, { t: 'status', event: 'request.created', request: req }));
-        onRequest?.(req, (patch, event = 'request.status') => box.pushToAgent(env.from, sealTo(env.from, { t: 'status', event, request: { ...req, ...patch } })));
+        onRequest?.(req, (patch, event = 'request.status') => box.pushToAgent(env.from, sealTo(env.from, { t: 'status', event, request: { ...req, ...patch } })), p, (code, message, detail) => box.pushToAgent(env.from, sealTo(env.from, { t: 'error', ref: p.request_id, code, message, ...(detail ? { detail } : {}) })));
       }
       if (p.t === 'cancel') {
         box.pushToAgent(env.from, sealTo(env.from, { t: 'status', event: 'request.status', request: { request_id: p.request_id, status: 'cancelled' } }));

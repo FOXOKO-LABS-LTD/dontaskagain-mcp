@@ -173,7 +173,7 @@ test('stdio MCP: initialize, tools/list, tools/call over the CLI', async () => {
     const init = await call(1, 'initialize', { protocolVersion: '2025-06-18' });
     assert.equal(init.result.serverInfo.name, 'dontaskagain');
     const list = await call(2, 'tools/list', {});
-    assert.deepEqual(list.result.tools.map((t) => t.name), ['wallet_status', 'wallet_preview', 'wallet_request', 'wallet_request_status', 'wallet_cancel', 'wallet_history']);
+    assert.deepEqual(list.result.tools.map((t) => t.name), ['wallet_status', 'wallet_preview', 'wallet_request', 'wallet_x402_fetch', 'wallet_request_status', 'wallet_cancel', 'wallet_history']);
     // wait for the pairing done by the server process at start
     for (let i = 0; i < 50 && !s.ext.bound[AG]; i++) await new Promise((r) => setTimeout(r, 50));
     const r = await call(3, 'tools/call', { name: 'wallet_request', arguments: { type: 'transfer', network: 'tron', asset: 'USDT', to: 'TDp9tmfuQhS2SB7Kzhp3FzexghLAZnUqFb', amount: '2', reason: 'cli', wait_seconds: 10 } });

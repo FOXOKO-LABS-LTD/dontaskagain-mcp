@@ -223,6 +223,8 @@ export interface LocalRequest {
   sent_at: string;
   events: { at: string; event: string; status?: string; seq?: number }[];
   cancel_sent_at?: string;
+  /** x402_pay (0.1.7): when wallet_x402_fetch sent the paid repeat — it is sent once, never twice */
+  x402_repeated_at?: string;
 }
 export interface State {
   v: 1;

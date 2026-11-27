@@ -117,6 +117,66 @@ const H: Record<string, Hint> = {
     do: 'The Signer cannot be reached. Retry later with the same client_request_id.',
     tell_human: 'I cannot reach the wallet\'s Signer right now; I will try again later.',
   },
+  X402_UNSUPPORTED: {
+    do: 'The wallet pays only x402 v2, scheme exact, USDC (EIP-3009) on Base, Arbitrum, Optimism, Polygon, Avalanche, Ethereum (error.detail.reason and offered[] say what the seller asked). Nothing was signed. Ask the seller for such a payment option or tell the human; do not try another wallet or a workaround.',
+    tell_human: 'This seller asks for a kind of payment the wallet does not support (it pays x402 v2 in USDC on Base, Arbitrum, Optimism, Polygon, Avalanche or Ethereum), so I did not ask you to sign.',
+  },
+  X402_UNSAFE: {
+    do: 'The seller\'s payment requirements do not match the real USDC token (EIP-712 domain). Do not pay and do not retry with changed requirements; tell the human.',
+    tell_human: 'The payment request of this seller does not match the real USDC token — it may be a scam. I did not pay.',
+  },
+  X402_BAD_PAYLOAD: {
+    do: 'The 402 requirements could not be read or are invalid (error.detail.reason). Pass the PAYMENT-REQUIRED header value exactly as received; if it is the seller\'s fault, tell the human.',
+    tell_human: 'The seller\'s payment request is malformed, so I could not ask you to pay it.',
+  },
+  X402_RESOURCE_MISMATCH: {
+    do: 'The 402 names a resource on another site than the URL you called. Pass the URL you really called; never pay a 402 that came from another site.',
+    tell_human: 'The payment request came for another site than the one I called, so I did not pay it.',
+  },
+  X402_ABOVE_MAX: {
+    do: 'The price is above your max_amount. Do not raise max_amount on your own: ask the human whether to pay this price.',
+    tell_human: 'The seller asks more than I planned to pay. Tell me if I should pay this price.',
+  },
+  X402_OVER_CAP: {
+    do: 'The price is above the per-payment ceiling the human set for you (error.detail.amount, error.detail.cap). Do not retry and do not split the payment: tell the human the price and the ceiling.',
+    tell_human: 'This payment is above my per-payment ceiling in your wallet. If you want me to pay it, raise "x402 payment ceiling" for me in the extension: Agents → my agent → Settings.',
+  },
+  X402_INSUFFICIENT_FUNDS: {
+    do: 'Not enough USDC on the account in the seller\'s networks (error.detail.balances). Never buy or move funds yourself: ask the human to top up.',
+    tell_human: 'There is not enough USDC on this account to pay the seller. Please top it up and tell me to try again.',
+  },
+  X402_PENDING_EXISTS: {
+    do: 'Another payment of yours is waiting for the human (error.detail.request_id). One payment at a time: wait for it (wallet_request_status) or cancel it (wallet_cancel).',
+    tell_human: 'One of my payments is waiting for your signature in the wallet; please look at it first.',
+  },
+  X402_UNUSED_EXPIRED: {
+    do: 'The signed payment was not used before it expired: no money was taken. If you still need the resource, call it again to get a new 402 and ask again.',
+    tell_human: 'The payment you signed was not used in time, so no money was taken. I can ask again if you still want the resource.',
+  },
+  X402_PAYMENT_REFUSED: {
+    do: 'The seller answered 402 again after the payment (error.detail.payment_response.errorReason). Do not pay again; tell the human. The money moves only if the signed authorization is used on chain — check wallet_request_status later.',
+    tell_human: 'The seller refused the payment I sent. I did not pay a second time; the wallet shows whether any money moved.',
+  },
+  X402_ALREADY_USED: {
+    do: 'This payment was already sent to the seller once. Never send it again; if you need the resource again, make a new call.',
+    tell_human: 'This payment was already used once; I will not send it again.',
+  },
+  X402_FETCH_BLOCKED: {
+    do: 'The URL is refused (not https, or a local, private, internal or reserved address). This tool fetches only public https sites. Do not try to get around it.',
+    tell_human: 'I can pay only public https sites through the wallet; this address is local or internal, so I did not call it.',
+  },
+  X402_FETCH_FAILED: {
+    do: 'The request to the seller failed (network or timeout); nothing was paid unless the answer says signed. Retry later, once.',
+    tell_human: 'I could not reach the seller right now; I will try again later.',
+  },
+  X402_FETCH_LIMIT: {
+    do: 'A limit of this tool was hit (too many redirects, request body too large). Change the request; do not loop.',
+    tell_human: 'The seller\'s site redirects too much or the request is too large for the wallet tool.',
+  },
+  E2E_TYPE_UNSUPPORTED: {
+    do: 'The wallet extension of the human is too old for this type. Ask the human to update the extension; do not retry until then.',
+    tell_human: 'Your Don\'t Ask Again extension does not support this yet — please update it to the latest version.',
+  },
   E2E_NOT_CONFIGURED: {
     do: 'The MCP server is not configured (DAA_CONFIG or DAA_* variables). You cannot fix it yourself.',
     tell_human: 'My wallet connection is not set up. In the extension use "Connect agent" and follow its steps on this machine.',
@@ -131,9 +191,13 @@ export function hintFor(code: unknown, message?: unknown): Hint | undefined {
 }
 
 /** Adds `hint` to a tool answer and its text to `summary`. */
-export function withHint<T extends Record<string, any>>(out: T, code: unknown, message?: unknown): T {
-  const h = hintFor(code, message);
+export function withHint<T extends Record<string, any>>(out: T, code: unknown, message?: unknown, detail?: any): T {
+  let h = hintFor(code, message);
   if (!h) return out;
+  // X402_OVER_CAP: the human is told the price and the ceiling (numbers only from the detail)
+  if (code === 'X402_OVER_CAP' && detail && /^\d{1,20}(\.\d{1,6})?$/.test(String(detail.amount)) && /^\d{1,20}(\.\d{1,6})?$/.test(String(detail.cap))) {
+    h = { ...h, tell_human: `This payment is ${detail.amount} USDC; my per-payment ceiling in your wallet is ${detail.cap} USDC. If you want me to pay it, raise "x402 payment ceiling" for me in the extension: Agents → my agent → Settings.` };
+  }
   return { ...out, hint: h, summary: `${out.summary ?? ''} — ${h.do} Tell the human: "${h.tell_human}"`.replace(/^ — /, '') };
 }
 
