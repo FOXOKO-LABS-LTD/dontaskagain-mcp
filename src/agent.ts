@@ -19,7 +19,7 @@ import { validateIntent } from './validate.js';
 
 export { E2EError } from './util.js';
 
-export const VERSION = '0.1.5';
+export const VERSION = '0.1.6';
 /** Types an E2E request can have (x402_pay is not executed end-to-end: the wallet answers E2E_TYPE_UNSUPPORTED). */
 export const TYPES = ['transfer', 'swap', 'bridge', 'refuel'] as const;
 

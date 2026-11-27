@@ -1,6 +1,6 @@
 name: Release check
 
-# Runs when a tag v* is pushed (e.g. v0.1.5) and only checks the release: it never publishes anything.
+# Runs when a tag v* is pushed (e.g. v0.1.6) and only checks the release: it never publishes anything.
 # The package is published to npm by hand by the maintainer; this repository is not linked to npm
 # (no Trusted Publishing, no npm token, no OIDC).
 # Checks: the tag equals the version in package.json and server.json, then install, typecheck, build, tests,

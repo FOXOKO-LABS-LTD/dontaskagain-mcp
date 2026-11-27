@@ -81,7 +81,7 @@ test('cli: not configured → every tool answers E2E_NOT_CONFIGURED with a hint;
     if (input) p.stdin.end(input); else p.stdin.end();
   });
   assert.equal((await run(['--version'])).trim(), VERSION);
-  assert.equal(VERSION, '0.1.5');
+  assert.equal(VERSION, '0.1.6');
   const out = await run([], JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wallet_status', arguments: {} } }) + '\n', {});
   const r = JSON.parse(out.trim().split('\n')[0]).result.structuredContent;
   assert.equal(r.error.code, 'E2E_NOT_CONFIGURED');

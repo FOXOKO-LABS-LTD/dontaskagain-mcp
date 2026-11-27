@@ -504,7 +504,7 @@ test('preview: TRON addresses compared case-sensitively, EVM not; honest decisio
 
 test('engines: the minimum Node is the one the tests need (>= 20.19)', () => {
   assert.equal(PKG.engines.node, '>=20.19');
-  assert.equal(PKG.version, '0.1.5');
+  assert.equal(PKG.version, '0.1.6');
 });
 
 test('misc: "__proto__" ids are ordinary keys', async () => {
@@ -561,7 +561,8 @@ test('local checks: address, decimals, network, asset; preview balance warning; 
       assert.equal((await code(tool, { amount: '1.1234567' }))[0], 'BAD_AMOUNT', tool);
       assert.equal((await code(tool, { amount: '0' }))[0], 'BAD_AMOUNT', tool);
       assert.equal((await code(tool, { network: 'ton', to: 'UQx' }))[0], 'UNSUPPORTED_NETWORK', tool);
-      assert.equal((await code(tool, { network: 'evm:56', asset: 'USDT', to: '0x3214abcdef0123456789abcdef0123456789b67c' }))[0], 'UNSUPPORTED_NETWORK', tool);
+      assert.equal((await code(tool, { network: 'evm:250', asset: 'USDT', to: '0x3214abcdef0123456789abcdef0123456789b67c' }))[0], 'UNSUPPORTED_NETWORK', tool);
+      assert.equal((await code(tool, { network: 'evm:56', asset: 'USDT', to: '0x3214abcdef0123456789abcdef0123456789b67c' }))[0], 'UNSUPPORTED_NETWORK', tool); // served, but no EVM address
       assert.equal((await code(tool, { network: 'evm:8453', asset: 'USDC', to: '0x3214abcdef0123456789abcdef0123456789b67c' }))[0], 'UNSUPPORTED_NETWORK', tool); // no EVM address
       assert.equal((await code(tool, { asset: 'USDC' }))[0], 'UNSUPPORTED_ASSET', tool);
       assert.equal((await code(tool, { to: 'TSZuTestAddr' }))[0], 'INVALID_ADDRESS', tool);
@@ -618,4 +619,61 @@ test('validate: EIP-55, TRON base58check, keccak-256, units', async () => {
     const { hintFor } = await import('../dist/hints.js');
     assert.ok(hintFor(c)?.do && hintFor(c)?.tell_human, c);
   }
+});
+
+// 0.1.6: BNB Chain and Avalanche are served for transfers; on BNB Chain USDT and USDC have 18 decimals; Optimism USDT0 + USDT.e.
+test('validate 0.1.6: BNB Chain, Avalanche, USDT0 and USDT.e on Optimism', async () => {
+  const v = await import('../dist/validate.js');
+  const acc = { id: 'acc_main0001', addresses: { tron: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', evm: '0x00000000000000000000000000000000000000e1' } };
+  const to = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
+  const tr = (network, asset, amount) => v.validateIntent('transfer', { network, asset, amount, to }, acc);
+  const err = (f) => { try { f(); return 'ok'; } catch (e) { return e.code; } };
+  for (const n of ['evm:56', 'evm:43114']) assert.ok(v.SERVED_NETWORKS.includes(n), n);
+  assert.deepEqual(v.ASSETS['evm:56'], { BNB: 18, USDT: 18, USDC: 18 });
+  assert.deepEqual(v.ASSETS['evm:43114'], { AVAX: 18, USDC: 6, USDT: 6 });
+  assert.deepEqual(v.ASSETS['evm:10'], { ETH: 18, USDC: 6, USDT: 6, 'USDT.e': 6 });
+  // BNB Chain: 18 decimals for the native coin and both stablecoins
+  for (const a of ['BNB', 'USDT', 'USDC']) {
+    const s = tr('evm:56', a, '1.000000000000000001');
+    assert.equal(s.decimals, 18, a); assert.equal(s.raw, 10n ** 18n + 1n, a); assert.equal(s.asset, a);
+    assert.equal(err(() => tr('evm:56', a, '1.0000000000000000001')), 'BAD_AMOUNT', a);
+  }
+  assert.equal(tr('evm:56', 'usdt', '2').raw, 2n * 10n ** 18n, 'case-insensitive');
+  assert.equal(err(() => tr('evm:56', 'ETH', '1')), 'UNSUPPORTED_ASSET');
+  // Avalanche: AVAX 18, USDC and USDT 6
+  assert.equal(tr('evm:43114', 'AVAX', '0.000000000000000001').raw, 1n);
+  for (const a of ['USDC', 'USDT']) {
+    assert.equal(tr('evm:43114', a, '1.5').raw, 1500000n, a);
+    assert.equal(err(() => tr('evm:43114', a, '1.0000001')), 'BAD_AMOUNT', a);
+  }
+  assert.equal(err(() => tr('evm:43114', 'ETH', '1')), 'UNSUPPORTED_ASSET');
+  // Optimism: USDT (USDT0) and the bridged USDT.e, 6 decimals each; the symbol is the wallet's ('USDT.e')
+  const body = { network: 'evm:10', asset: 'usdt.E', amount: '3.25', to };
+  const s = v.validateIntent('transfer', body, acc);
+  assert.equal(body.asset, 'USDT.e'); assert.equal(s.asset, 'USDT.e'); assert.equal(s.raw, 3250000n);
+  assert.equal(err(() => tr('evm:10', 'USDT.e', '1.0000001')), 'BAD_AMOUNT');
+  assert.equal(tr('evm:10', 'USDT', '1').decimals, 6);
+  assert.equal(err(() => tr('evm:42161', 'USDT.e', '1')), 'UNSUPPORTED_ASSET', 'USDT.e is listed on Optimism only');
+  // the bridge stays USDC between the five CCTP networks; refuel and swap as before
+  for (const n of ['evm:56', 'evm:43114']) {
+    assert.equal(err(() => v.validateIntent('bridge', { from_network: n, to_network: 'evm:1', amount: '1' }, acc)), 'UNSUPPORTED_NETWORK', n);
+    assert.equal(err(() => v.validateIntent('bridge', { from_network: 'evm:1', to_network: n, amount: '1' }, acc)), 'UNSUPPORTED_NETWORK', n);
+    assert.equal(err(() => v.validateIntent('refuel', { to_network: n, amount_eth: '0.01' }, acc)), 'UNSUPPORTED_NETWORK', n);
+    assert.equal(err(() => v.validateIntent('swap', { network: n, asset_in: 'TRX', asset_out: 'USDT', amount_in: '1' }, acc)), 'UNSUPPORTED_NETWORK', n);
+  }
+  assert.equal(v.validateIntent('bridge', { from_network: 'evm:10', to_network: 'evm:8453', amount: '1' }, acc).asset, 'USDC');
+  // the error lists the served networks with their names
+  try { tr('evm:250', 'USDT', '1'); assert.fail('served'); } catch (e) {
+    assert.equal(e.code, 'UNSUPPORTED_NETWORK'); assert.match(e.message, /evm:56 \(BNB Chain\), evm:43114 \(Avalanche\)/);
+  }
+  // the tool descriptions name the new networks and decimals
+  const { hintFor } = await import('../dist/hints.js');
+  assert.match(hintFor('UNSUPPORTED_NETWORK').do, /evm:56, evm:43114/);
+  assert.match(hintFor('BAD_AMOUNT').do, /BNB, AVAX: 18/);
+  const { tools } = await import('../dist/mcp.js');
+  const pv = tools().find((t) => t.name === 'wallet_preview');
+  assert.match(pv.description, /evm:56 \(BNB Chain\), evm:43114 \(Avalanche\)/);
+  assert.match(pv.description, /ETH\/POL\/BNB\/AVAX 18; on BNB Chain USDT and USDC have 18 decimals/);
+  assert.match(JSON.stringify(tools()), /'evm:56', 'evm:43114'/);
+  assert.match(README, /`evm:56` \(BNB Chain\), `evm:43114` \(Avalanche\)/);
 });

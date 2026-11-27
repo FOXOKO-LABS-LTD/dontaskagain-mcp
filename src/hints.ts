@@ -1,4 +1,4 @@
-// Hints for the model: what an error code means for the agent and what to tell the human (0.1.3; 0.1.5: local checks).
+// Hints for the model: what an error code means for the agent and what to tell the human (0.1.3; 0.1.5: local checks; 0.1.6: BNB Chain, Avalanche).
 // Our own text only — never the Signer's words. The protocol has no hint field: the
 // hint goes into this package's tool answer next to `summary` (`hint.do`, `hint.tell_human`) and into the summary.
 
@@ -62,15 +62,15 @@ const H: Record<string, Hint> = {
     tell_human: 'The recipient address does not look valid for this network, so I did not send the request. Please copy the exact address again (and tell me which network it is on).',
   },
   BAD_AMOUNT: {
-    do: 'The amount is not valid for this asset: a positive decimal string with at most the asset\'s decimals (USDT, USDC, TRX: 6; ETH, POL: 18). Nothing was sent. Do not round on your own if the amount came from the human: ask them.',
+    do: 'The amount is not valid for this asset: a positive decimal string with at most the asset\'s decimals (USDT, USDC, TRX: 6; ETH, POL, BNB, AVAX: 18; on BNB Chain USDT and USDC: 18). Nothing was sent. Do not round on your own if the amount came from the human: ask them.',
     tell_human: 'The amount has more decimal places than this token allows (or is zero), so I did not send the request. Please confirm the exact amount.',
   },
   UNSUPPORTED_NETWORK: {
-    do: 'The wallet does not serve this network for this operation (served for transfers: tron, evm:1, evm:42161, evm:10, evm:137, evm:8453; swap: tron; bridge: USDC between the five EVM networks; refuel: evm:1 → evm:8453 / evm:10 / evm:42161), or the account has no address there. Nothing was sent. Do not try other networks on your own: ask the human.',
+    do: 'The wallet does not serve this network for this operation (served for transfers: tron, evm:1, evm:42161, evm:10, evm:137, evm:8453, evm:56, evm:43114; swap: tron; bridge: USDC between evm:1, evm:42161, evm:10, evm:137, evm:8453; refuel: evm:1 → evm:8453 / evm:10 / evm:42161), or the account has no address there. Nothing was sent. Do not try other networks on your own: ask the human.',
     tell_human: 'Your Don\'t Ask Again wallet does not support this network for this operation, so I did not send the request. Tell me if another network works for you.',
   },
   UNSUPPORTED_ASSET: {
-    do: 'This asset is not in the wallet\'s token list for that network (TRON: TRX, USDT; EVM: the native coin, USDC, USDT; Base: ETH, USDC). Nothing was sent. Ask the human.',
+    do: 'This asset is not in the wallet\'s token list for that network (TRON: TRX, USDT; EVM: the native coin, USDC, USDT; Base: ETH, USDC; Optimism also USDT.e, the bridged USDT). Nothing was sent. Ask the human.',
     tell_human: 'The wallet cannot send this token on that network, so I did not send the request. Tell me if another token or network works for you.',
   },
   SELF_TRANSFER: {

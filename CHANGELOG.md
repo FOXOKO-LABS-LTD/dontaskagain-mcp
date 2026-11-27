@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6 — 2026-11-27
+- Transfers on two more networks: `evm:56` (BNB Chain: BNB, USDT, USDC) and `evm:43114` (Avalanche: AVAX, USDC,
+  USDT). On BNB Chain USDT and USDC have 18 decimals (not 6); BNB and AVAX have 18.
+- Optimism: `USDT` is now USDT0; the older bridged USDT is the asset `USDT.e` ("USDT (bridged)", 6 decimals), its
+  transfers still work.
+- The bridge is unchanged (USDC between `evm:1`, `evm:42161`, `evm:10`, `evm:137`, `evm:8453`), as are refuel and
+  swap (TRON only). Tool descriptions, hints and the README name the new networks and decimals.
+
 ## 0.1.5 — 2026-11-25
 - Local checks in `wallet_preview` and before `wallet_request` (nothing is sent when they fail), with the wallet's
   error codes: `UNSUPPORTED_NETWORK` (a network or an operation the wallet does not serve, an account without an

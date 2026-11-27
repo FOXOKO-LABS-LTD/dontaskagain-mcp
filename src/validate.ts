@@ -1,4 +1,4 @@
-// Local checks of an intent before it goes to the wallet (0.1.5): network served, asset listed, amount precision,
+// Local checks of an intent before it goes to the wallet (0.1.5; 0.1.6: BNB Chain, Avalanche, USDT0): network served, asset listed, amount precision,
 // recipient address format (TRON base58check, EVM hex with the EIP-55 checksum when mixed case). The wallet checks
 // all of it again when it opens the request; these checks only spare the human a window that would fail anyway.
 // Error codes are the wallet's own: UNSUPPORTED_NETWORK, UNSUPPORTED_ASSET, BAD_AMOUNT, INVALID_ADDRESS, SELF_TRANSFER.
@@ -6,17 +6,22 @@ import crypto from 'node:crypto';
 import { E2EError } from './util.js';
 
 /** Networks the wallet serves (others of networks_trusted are listed but not served). */
-export const SERVED_NETWORKS = ['tron', 'evm:1', 'evm:42161', 'evm:10', 'evm:137', 'evm:8453'] as const;
-const NET_NAMES: Record<string, string> = { tron: 'TRON', 'evm:1': 'Ethereum', 'evm:42161': 'Arbitrum', 'evm:10': 'Optimism', 'evm:137': 'Polygon', 'evm:8453': 'Base' };
+export const SERVED_NETWORKS = ['tron', 'evm:1', 'evm:42161', 'evm:10', 'evm:137', 'evm:8453', 'evm:56', 'evm:43114'] as const;
+const NET_NAMES: Record<string, string> = { tron: 'TRON', 'evm:1': 'Ethereum', 'evm:42161': 'Arbitrum', 'evm:10': 'Optimism', 'evm:137': 'Polygon', 'evm:8453': 'Base', 'evm:56': 'BNB Chain', 'evm:43114': 'Avalanche' };
 
-/** Assets of a transfer per network and their decimals (the wallet's token list). */
+/**
+ * Assets of a transfer per network and their decimals (the wallet's token list). On BNB Chain USDT and USDC have 18
+ * decimals. On Optimism USDT is USDT0; the older bridged token is USDT.e ("USDT (bridged)").
+ */
 export const ASSETS: Record<string, Record<string, number>> = {
   tron: { TRX: 6, USDT: 6 },
   'evm:1': { ETH: 18, USDT: 6, USDC: 6 },
   'evm:42161': { ETH: 18, USDC: 6, USDT: 6 },
-  'evm:10': { ETH: 18, USDC: 6, USDT: 6 },
+  'evm:10': { ETH: 18, USDC: 6, USDT: 6, 'USDT.e': 6 },
   'evm:137': { POL: 18, USDC: 6, USDT: 6 },
   'evm:8453': { ETH: 18, USDC: 6 },
+  'evm:56': { BNB: 18, USDT: 18, USDC: 18 },
+  'evm:43114': { AVAX: 18, USDC: 6, USDT: 6 },
 };
 const CCTP = ['evm:1', 'evm:42161', 'evm:10', 'evm:137', 'evm:8453'];
 const REFUEL_TO = ['evm:8453', 'evm:10', 'evm:42161'];
@@ -150,9 +155,10 @@ function checkTo(network: string, to: unknown): string {
 
 /** The asset symbol as the wallet lists it (case-insensitive input), or UNSUPPORTED_ASSET. */
 function checkAsset(network: string, asset: unknown, field = 'asset'): string {
-  const sym = String(asset ?? '').toUpperCase();
+  const up = String(asset ?? '').toUpperCase();
   const list = ASSETS[network];
-  if (!list || list[sym] === undefined) {
+  const sym = Object.keys(list ?? {}).find((k) => k.toUpperCase() === up);
+  if (!list || sym === undefined) {
     throw new E2EError('UNSUPPORTED_ASSET', `asset ${JSON.stringify(String(asset ?? '').slice(0, 20))} is not in the token list of ${network}; listed: ${Object.keys(list ?? {}).join(', ')}`, { field, listed: Object.keys(list ?? {}) });
   }
   return sym;
