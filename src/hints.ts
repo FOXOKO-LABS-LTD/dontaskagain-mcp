@@ -1,4 +1,4 @@
-// Hints for the model: what an error code means for the agent and what to tell the human (0.1.3; 0.1.5: local checks; 0.1.6: BNB Chain, Avalanche).
+// Hints for the model: what an error code means for the agent and what to tell the human (0.1.3; 0.1.5: local checks; 0.1.6: BNB Chain, Avalanche; 0.1.8: EVM swaps (CoW), the USDT bridge).
 // Our own text only — never the Signer's words. The protocol has no hint field: the
 // hint goes into this package's tool answer next to `summary` (`hint.do`, `hint.tell_human`) and into the summary.
 
@@ -18,7 +18,7 @@ const H: Record<string, Hint> = {
     tell_human: 'Your wallet could not reach the blockchain network in time, so nothing was signed or sent. Check the internet connection and the network (node) access of the extension, or turn on Settings → End-to-end encryption → "Read everything through the Signer" in the extension (the Signer operator then sees recipients and estimated amounts). Then tell me to try again.',
   },
   INSUFFICIENT_GAS: {
-    do: 'Not enough native coin for gas on that network (detail: network, need_native, have_native). Never buy gas yourself. If detail.refuel_hint is present you may offer that refuel intent; for a bridge with delivery "self" you may retry with delivery "forwarding".',
+    do: 'Not enough native coin for gas on that network (detail: network, need_native, have_native). Never buy gas yourself. If detail.refuel_hint is present you may offer that refuel intent; for a USDC bridge with delivery "self" you may retry with delivery "forwarding"; for a USDT bridge the native coin also pays the LayerZero fee (detail.lz_fee_native).',
     tell_human: 'There is not enough of the network\'s native coin (gas) on this account. Please top it up (or let me request a refuel from Ethereum if one is offered), then I will try again.',
   },
   INVITE_REQUIRED: {
@@ -66,11 +66,11 @@ const H: Record<string, Hint> = {
     tell_human: 'The amount has more decimal places than this token allows (or is zero), so I did not send the request. Please confirm the exact amount.',
   },
   UNSUPPORTED_NETWORK: {
-    do: 'The wallet does not serve this network for this operation (served for transfers: tron, evm:1, evm:42161, evm:10, evm:137, evm:8453, evm:56, evm:43114; swap: tron; bridge: USDC between evm:1, evm:42161, evm:10, evm:137, evm:8453; refuel: evm:1 → evm:8453 / evm:10 / evm:42161), or the account has no address there. Nothing was sent. Do not try other networks on your own: ask the human.',
+    do: 'The wallet does not serve this network for this operation (served for transfers: tron, evm:1, evm:42161, evm:10, evm:137, evm:8453, evm:56, evm:43114; swap: tron (sun.io) and evm:1, evm:42161, evm:8453, evm:137, evm:56, evm:43114 (CoW; no swaps on evm:10); bridge: USDC (provider cctp) between evm:1, evm:42161, evm:10, evm:137, evm:8453, USDT (provider usdt0) between evm:1, evm:42161, evm:10, evm:137, tron; refuel: evm:1 → evm:8453 / evm:10 / evm:42161), or the account has no address there. Nothing was sent. Do not try other networks on your own: ask the human.',
     tell_human: 'Your Don\'t Ask Again wallet does not support this network for this operation, so I did not send the request. Tell me if another network works for you.',
   },
   UNSUPPORTED_ASSET: {
-    do: 'This asset is not in the wallet\'s token list for that network (TRON: TRX, USDT; EVM: the native coin, USDC, USDT; Base: ETH, USDC; Optimism also USDT.e, the bridged USDT). Nothing was sent. Ask the human.',
+    do: 'This asset is not in the wallet\'s token list for that network (TRON: TRX, USDT; EVM: the native coin, USDC, USDT; Base: ETH, USDC; Optimism also USDT.e, the bridged USDT; the bridge moves USDC with provider cctp and USDT with provider usdt0). Nothing was sent. Ask the human.',
     tell_human: 'The wallet cannot send this token on that network, so I did not send the request. Tell me if another token or network works for you.',
   },
   SELF_TRANSFER: {
@@ -172,6 +172,86 @@ const H: Record<string, Hint> = {
   X402_FETCH_LIMIT: {
     do: 'A limit of this tool was hit (too many redirects, request body too large). Change the request; do not loop.',
     tell_human: 'The seller\'s site redirects too much or the request is too large for the wallet tool.',
+  },
+  SWAP_NO_ROUTE: {
+    do: 'No swap route: Optimism has no swaps in the wallet, or CoW Protocol has no liquidity for this pair/amount now (error.detail.alternatives lists the networks with swaps). Nothing was signed. Do not try other networks or bridges on your own: ask the human; a bridge of USDC (type bridge) to Arbitrum or Base and a swap there is an option only if the human agrees.',
+    tell_human: 'This swap is not available right now (no swaps on Optimism, or no liquidity for this pair). I can swap on Arbitrum, Base, Ethereum, Polygon, BNB Chain or Avalanche instead — tell me if you want that.',
+  },
+  PROVIDER_UNSUPPORTED: {
+    do: 'Only CoW Protocol is connected for EVM swaps (error.detail.supported). Send the request again with provider "cow" or without provider.',
+    tell_human: 'The wallet swaps on EVM networks only through CoW Protocol; I will use it.',
+  },
+  SAME_ASSET: {
+    do: 'asset_in and asset_out are the same. Fix the request; ask the human which asset they want to get.',
+    tell_human: 'You asked to swap a token into itself; which token do you want to get?',
+  },
+  BAD_SLIPPAGE: {
+    do: 'slippage_bps must be an integer 1…300 (100 = 1 %). Use the default 50 unless the human asked for more.',
+    tell_human: 'The allowed price slippage must be between 0.01 % and 3 %.',
+  },
+  BAD_VALIDITY: {
+    do: 'valid_for_sec (how long the CoW order lives) must be an integer 120…1800; default 600.',
+    tell_human: 'An order can live from 2 to 30 minutes.',
+  },
+  AMOUNT_TOO_SMALL: {
+    do: 'The amount does not cover the network fee of the swap (CoW SellAmountDoesNotCoverFee; error.detail.fee_amount_raw). Nothing was signed. Ask the human for a larger amount; do not split or loop.',
+    tell_human: 'This amount is too small to swap: the network fee would eat it. Tell me a larger amount if you want.',
+  },
+  QUOTE_UNAVAILABLE: {
+    do: 'The CoW API did not answer with a usable quote. Retry later once with the same client_request_id; do not switch provider or network on your own.',
+    tell_human: 'The swap service did not answer with a price right now; I will try again a bit later.',
+  },
+  TOO_MANY_OPEN_ORDERS: {
+    do: 'Too many open swap orders on this account and network. Wait until they fill or expire (wallet_request_status); do not create more.',
+    tell_human: 'Several of my swap orders are still open; I will wait until they finish.',
+  },
+  ORDER_EXPIRED: {
+    do: 'The CoW order expired unfilled: nothing was swapped and the tokens stayed on the account (the exact allowance may remain; the next swap overwrites it). If the human still wants it, make a new request with a new client_request_id (the market may have moved).',
+    tell_human: 'The swap order expired without a fill, so nothing was swapped and your tokens stayed where they were. Tell me if I should try again.',
+  },
+  ORDER_EXPIRED_REFUND: {
+    do: 'The EthFlow order (native coin sold) expired unfilled: the coins are held by the CoW EthFlow escrow until the refund. Only the human can sign it. Do not retry and do not create a new swap of the same coins: tell the human.',
+    tell_human: 'The swap order expired without a fill. Your coins wait in the CoW EthFlow escrow: open the operation page in the extension and press «Return funds» to get them back (a small gas fee), unless CoW refunds it by itself first.',
+  },
+  ORDER_CANCELLED: {
+    do: 'The CoW order was cancelled; nothing more will be swapped. Do not resend unchanged; ask the human.',
+    tell_human: 'The swap order was cancelled. Tell me if you want a new one.',
+  },
+  ORDER_REJECTED: {
+    do: 'CoW refused the order (error.detail.provider_error has errorType and description). Nothing was swapped. Tell the human; retry with a new client_request_id only if the cause is gone (e.g. InsufficientBalance after a top-up).',
+    tell_human: 'The swap service refused the order, so nothing was swapped. I can tell you why and try again if you want.',
+  },
+  INTENT_MISMATCH: {
+    do: 'The wallet found that what would be signed or sent differs from the request (a safety check); nothing was signed. Do not retry blindly; tell the human.',
+    tell_human: 'The wallet stopped this operation on a safety check (what would be signed did not match the request), so nothing was signed.',
+  },
+  BRIDGE_NO_ROUTE: {
+    do: 'There is no USDT bridge for this pair in one operation (nothing was sent). error.detail.via / detail.alternatives say what works: TRON ↔ Optimism / Polygon goes as two bridges through Arbitrum (evm:42161) — each is its own request signed by the human, ask for the second only after the first is delivered (wallet_request_status bridge.state = delivered); Base, BNB Chain and Avalanche have no USDT0 (for Base: USDC with provider cctp). Do not swap or move funds on your own: offer the human the alternative.',
+    tell_human: 'There is no direct USDT bridge for these two networks. I can do it in two steps (each one you sign) or move USDC instead where it is supported — tell me what you prefer.',
+  },
+  BRIDGE_LIQUIDITY: {
+    do: 'The Legacy Mesh pool on this route has less USDT than the amount (error.detail.available). Nothing was signed. Offer the human a smaller amount (≤ available) or to wait for the pool to be refilled; do not split it into many requests on your own.',
+    tell_human: 'The USDT0 pool for this route does not hold enough right now. I can send a smaller amount (up to the available one) or try again later.',
+  },
+  INSUFFICIENT_TRX: {
+    do: 'Not enough TRX for the LayerZero fee of the bridge (paid as call_value; error.detail.need_trx, have_trx). Energy and bandwidth are bought separately through x402 and no TRX is burned for them. Never buy TRX yourself: ask the human to top up.',
+    tell_human: 'The bridge from TRON needs a little TRX for the LayerZero fee (about 5 TRX). Please top up TRX on this account and tell me to try again.',
+  },
+  BRIDGE_FEE_ABOVE_MAX: {
+    do: 'The LayerZero fee is above the wallet\'s ceiling for this network (error.detail.native_fee, cap). Nothing was signed. Do not retry in a loop; tell the human and try later.',
+    tell_human: 'The LayerZero delivery fee is unusually high right now, above the wallet\'s limit, so I did not ask you to sign. We can try later.',
+  },
+  BRIDGE_ROUTE_CHANGED: {
+    do: 'The USDT0 addresses published by USDT0 no longer match the wallet\'s built-in list (a migration). The route is closed until the wallet is updated. Do not look for other addresses; tell the human.',
+    tell_human: 'USDT0 moved to new addresses, so this bridge is closed until your Don\'t Ask Again extension is updated. Please update it.',
+  },
+  BRIDGE_NOT_DELIVERED: {
+    do: 'The bridge was sent but LayerZero has not delivered it (error.detail.guid, lz_status, links.layerzero_scan). The funds are in transit, not lost: NEVER send the bridge again. Give the human the guid and the LayerZero Scan link; a stored message can be re-executed by anyone.',
+    tell_human: 'The bridge was sent, but LayerZero has not delivered it yet. The funds are in transit — here is the LayerZero Scan link to follow it; please do not send it a second time.',
+  },
+  ACCOUNT_NO_ADDRESS: {
+    do: 'The account has no address in the destination network family (TRON or EVM), and the bridge always sends to the same account. Nothing was sent. Ask the human which account to use.',
+    tell_human: 'This account has no address in the destination network, and a bridge always goes to your own account. Tell me which account to use.',
   },
   E2E_TYPE_UNSUPPORTED: {
     do: 'The wallet extension of the human is too old for this type. Ask the human to update the extension; do not retry until then.',

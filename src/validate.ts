@@ -1,9 +1,12 @@
 // Local checks of an intent before it goes to the wallet (0.1.5; 0.1.6: BNB Chain, Avalanche, USDT0): network served, asset listed, amount precision,
 // recipient address format (TRON base58check, EVM hex with the EIP-55 checksum when mixed case). The wallet checks
 // all of it again when it opens the request; these checks only spare the human a window that would fail anyway.
-// Error codes are the wallet's own: UNSUPPORTED_NETWORK, UNSUPPORTED_ASSET, BAD_AMOUNT, INVALID_ADDRESS, SELF_TRANSFER.
+// Error codes are the wallet's own: UNSUPPORTED_NETWORK, UNSUPPORTED_ASSET, BAD_AMOUNT, INVALID_ADDRESS, SELF_TRANSFER;
+// bridge provider usdt0 (USDT through USDT0 / Legacy Mesh): BRIDGE_NO_ROUTE, ACCOUNT_NO_ADDRESS, BAD_REQUEST (field).
 import crypto from 'node:crypto';
 import { E2EError } from './util.js';
+import { checkSwapEvm } from './cow.js';
+import { USDT0_FORBIDDEN, usdt0Route } from './usdt0.js';
 
 /** Networks the wallet serves (others of networks_trusted are listed but not served). */
 export const SERVED_NETWORKS = ['tron', 'evm:1', 'evm:42161', 'evm:10', 'evm:137', 'evm:8453', 'evm:56', 'evm:43114'] as const;
@@ -199,7 +202,12 @@ export function validateIntent(type: string, body: Record<string, any>, account:
   }
   if (type === 'swap') {
     const network = String(body.network ?? 'tron');
-    if (network !== 'tron') throw new E2EError('UNSUPPORTED_NETWORK', `swap is served on tron only (got ${JSON.stringify(network.slice(0, 40))})`, { field: 'network', served: ['tron'] });
+    if (network !== 'tron') {
+      // 0.1.8: EVM swaps through a signed CoW Protocol order (cow.ts)
+      const s = checkSwapEvm(body, addrs);
+      return { network, asset: s.asset_in, amount: s.amount_in, raw: s.amount_in_raw, decimals: s.decimals_in };
+    }
+    for (const k of ['provider', 'valid_for_sec']) if (body[k] !== undefined) throw new E2EError('BAD_REQUEST', `${k} is for EVM swaps (CoW); the TRON swap goes through sun.io`, { field: k });
     needAddress('tron');
     const ai = String(body.asset_in ?? '').toUpperCase(), ao = String(body.asset_out ?? '').toUpperCase();
     if (!['TRX', 'USDT'].includes(ai) || !['TRX', 'USDT'].includes(ao)) throw new E2EError('UNSUPPORTED_ASSET', 'swap is TRX ↔ USDT only', { field: 'asset_in' });
@@ -209,12 +217,32 @@ export function validateIntent(type: string, body: Record<string, any>, account:
   }
   if (type === 'bridge') {
     const from = String(body.from_network ?? body.network ?? ''), to = String(body.to_network ?? '');
+    // provider: usdt0 (default for USDT) | cctp (default for USDC and when no asset is given)
+    const asset = body.asset === undefined ? undefined : String(body.asset).toUpperCase();
+    const provider = body.provider === undefined ? (asset === 'USDT' ? 'usdt0' : 'cctp') : String(body.provider);
+    if (provider !== 'cctp' && provider !== 'usdt0') throw new E2EError('BAD_REQUEST', 'provider must be cctp (USDC) or usdt0 (USDT)', { field: 'provider' });
+    if (provider === 'usdt0') {
+      for (const f of USDT0_FORBIDDEN) if (body[f] !== undefined) throw new E2EError('BAD_REQUEST', `field ${f} is not allowed in a USDT bridge: the recipient is always your account, the fees and the minimum are set by the wallet at signing`, { field: f });
+      if (asset !== undefined && asset !== 'USDT') throw new E2EError('UNSUPPORTED_ASSET', 'provider usdt0 moves USDT only (USDC: provider cctp)', { field: 'asset' });
+      if (!from || !to) throw new E2EError('UNSUPPORTED_NETWORK', 'from_network and to_network are required; USDT bridge networks: evm:1, evm:42161, evm:10, evm:137, tron', { field: from ? 'to_network' : 'from_network' });
+      if (body.resources !== undefined && from !== 'tron') throw new E2EError('BAD_REQUEST', 'resources are TRON only: allowed when from_network is tron', { field: 'resources' });
+      usdt0Route(from, to);
+      needAddress(from);
+      if (addrs && typeof addrs[family(to)] !== 'string') {
+        throw new E2EError('ACCOUNT_NO_ADDRESS', `account ${String(account.name ?? account.id).slice(0, 40)} has no ${family(to) === 'tron' ? 'TRON' : 'EVM'} address: the bridge sends to the same account in ${to}`, { field: 'to_network', network: to });
+      }
+      body.asset = 'USDT'; body.provider = 'usdt0';
+      const raw = checkAmount('amount', body.amount, 6, 'USDT');
+      return { network: from, asset: 'USDT', amount: String(body.amount), raw, decimals: 6 };
+    }
+    for (const f of USDT0_FORBIDDEN) if (f !== 'mode' && f !== 'delivery' && body[f] !== undefined) throw new E2EError('BAD_REQUEST', `field ${f} is not allowed in a bridge: the recipient is always your account, the fees are set by the wallet at signing`, { field: f });
+    if (asset !== undefined && asset !== 'USDC') throw new E2EError('UNSUPPORTED_ASSET', asset === 'USDT' ? 'provider cctp moves USDC only (USDT: provider usdt0)' : 'the bridge moves USDC (provider cctp) or USDT (provider usdt0)', { field: 'asset' });
+    if (body.resources !== undefined) throw new E2EError('BAD_REQUEST', 'resources are TRON only', { field: 'resources' });
     if (!from || !to) throw new E2EError('UNSUPPORTED_NETWORK', `from_network and to_network are required; USDC bridge networks: ${CCTP.join(', ')}`, { field: from ? 'to_network' : 'from_network', served: CCTP });
     for (const [n, f] of [[from, 'from_network'], [to, 'to_network']]) {
       if (!CCTP.includes(n)) throw new E2EError('UNSUPPORTED_NETWORK', `network ${JSON.stringify(n.slice(0, 40))} has no USDC bridge in the wallet; bridge networks: ${CCTP.join(', ')}`, { field: f, served: CCTP });
     }
     if (from === to) throw new E2EError('SAME_NETWORK', 'from_network and to_network are the same', { field: 'to_network' });
-    if (body.asset !== undefined && String(body.asset).toUpperCase() !== 'USDC') throw new E2EError('UNSUPPORTED_ASSET', 'the bridge moves USDC only', { field: 'asset' });
     needAddress(from);
     const raw = checkAmount('amount', body.amount, 6, 'USDC');
     return { network: from, asset: 'USDC', amount: String(body.amount), raw, decimals: 6 };

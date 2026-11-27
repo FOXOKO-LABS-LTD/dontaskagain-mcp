@@ -504,7 +504,7 @@ test('preview: TRON addresses compared case-sensitively, EVM not; honest decisio
 
 test('engines: the minimum Node is the one the tests need (>= 20.19)', () => {
   assert.equal(PKG.engines.node, '>=20.19');
-  assert.equal(PKG.version, '0.1.7');
+  assert.equal(PKG.version, '0.1.8');
 });
 
 test('misc: "__proto__" ids are ordinary keys', async () => {
@@ -659,7 +659,8 @@ test('validate 0.1.6: BNB Chain, Avalanche, USDT0 and USDT.e on Optimism', async
     assert.equal(err(() => v.validateIntent('bridge', { from_network: n, to_network: 'evm:1', amount: '1' }, acc)), 'UNSUPPORTED_NETWORK', n);
     assert.equal(err(() => v.validateIntent('bridge', { from_network: 'evm:1', to_network: n, amount: '1' }, acc)), 'UNSUPPORTED_NETWORK', n);
     assert.equal(err(() => v.validateIntent('refuel', { to_network: n, amount_eth: '0.01' }, acc)), 'UNSUPPORTED_NETWORK', n);
-    assert.equal(err(() => v.validateIntent('swap', { network: n, asset_in: 'TRX', asset_out: 'USDT', amount_in: '1' }, acc)), 'UNSUPPORTED_NETWORK', n);
+    // 0.1.8: swaps on BNB Chain / Avalanche go through CoW; TRX is not an asset there
+    assert.equal(err(() => v.validateIntent('swap', { network: n, asset_in: 'TRX', asset_out: 'USDT', amount_in: '1' }, acc)), 'UNSUPPORTED_ASSET', n);
   }
   assert.equal(v.validateIntent('bridge', { from_network: 'evm:10', to_network: 'evm:8453', amount: '1' }, acc).asset, 'USDC');
   // the error lists the served networks with their names

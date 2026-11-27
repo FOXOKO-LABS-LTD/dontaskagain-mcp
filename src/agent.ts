@@ -16,11 +16,15 @@ import {
 } from './store.js';
 import { canonical, dict, E2EError, isFinal, reached, statusRank, UNKNOWN, untrusted, uuid } from './util.js';
 import { validateIntent, type Spend } from './validate.js';
+import { SWAP_FORBIDDEN } from './cow.js';
+import { USDT0_FORBIDDEN } from './usdt0.js';
+/** USDT bridge fields that are accepted only to be refused with the wallet's own reason (validate.ts). */
+const USDT0_FORBIDDEN_FIELDS = USDT0_FORBIDDEN.filter((f) => !['mode', 'delivery'].includes(f));
 import { checkMethod, checkPayUrl, checkX402, paymentRequiredHash, type X402Check } from './x402.js';
 
 export { E2EError } from './util.js';
 
-export const VERSION = '0.1.7';
+export const VERSION = '0.1.8';
 /** Types an E2E request can have (0.1.7: x402_pay — a seller's HTTP 402, every payment signed by the human in its own window). */
 export const TYPES = ['transfer', 'swap', 'bridge', 'refuel', 'x402_pay'] as const;
 
@@ -33,13 +37,13 @@ const AT_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/;
 const COMMON_FIELDS = ['type', 'account', 'network', 'reason', 'expires_in', 'client_request_id', 'metadata'];
 export const FIELDS_BY_TYPE: Record<string, string[]> = {
   transfer: ['asset', 'to', 'amount', 'resources'],
-  swap: ['asset_in', 'asset_out', 'amount_in', 'slippage_bps', 'resources'],
-  bridge: ['from_network', 'to_network', 'asset', 'amount', 'mode', 'delivery'],
+  swap: ['asset_in', 'asset_out', 'amount_in', 'slippage_bps', 'resources', 'provider', 'valid_for_sec'],
+  bridge: ['from_network', 'to_network', 'asset', 'amount', 'provider', 'mode', 'delivery', 'resources', ...USDT0_FORBIDDEN_FIELDS],
   refuel: ['from_network', 'to_network', 'amount_eth'],
   x402_pay: ['url', 'method', 'payment_required', 'max_amount', 'accept_index'],
 };
 const TOOL_FIELDS = ['wait_seconds'];
-const STRING_FIELDS = ['account', 'network', 'asset', 'to', 'from_network', 'to_network', 'mode', 'delivery', 'asset_in', 'asset_out'];
+const STRING_FIELDS = ['account', 'network', 'asset', 'provider', 'to', 'from_network', 'to_network', 'mode', 'delivery', 'asset_in', 'asset_out'];
 const AMOUNT_FIELDS = ['amount', 'amount_in', 'amount_eth', 'max_amount'];
 
 export interface Config {
@@ -439,6 +443,8 @@ export class Agent {
     const body: Record<string, any> = {};
     for (const [k, v] of Object.entries(a)) {
       if (v === undefined || v === null) continue;
+      // 0.1.8: a swap never takes a recipient or order parts — the wallet builds the order for the account itself
+      if (type === 'swap' && SWAP_FORBIDDEN.includes(k)) throw new E2EError('BAD_REQUEST', `field ${k} is not allowed in a swap: the wallet builds the order itself and the recipient is always your own account; remove the field`, { field: k });
       if (!allowed.has(k)) throw new E2EError('BAD_REQUEST', `unknown field ${JSON.stringify(k.slice(0, 40))} for type ${type}; allowed: ${[...allowed].join(', ')}`, { field: k.slice(0, 40) });
       if (!TOOL_FIELDS.includes(k)) body[k] = v;
     }
@@ -456,7 +462,7 @@ export class Agent {
       if (typeof body[k] === 'number' && Number.isFinite(body[k])) body[k] = String(body[k]);
       if (typeof body[k] !== 'string' || !/^\d{1,40}(\.\d{1,40})?$/.test(body[k])) throw new E2EError('BAD_AMOUNT', `${k} is a decimal string, e.g. "25.5"`, { field: k });
     }
-    if (body.slippage_bps !== undefined && !(Number.isInteger(body.slippage_bps) && body.slippage_bps >= 1 && body.slippage_bps <= 300)) throw new E2EError('BAD_REQUEST', 'slippage_bps: integer 1…300', { field: 'slippage_bps' });
+    if (body.slippage_bps !== undefined && !(Number.isInteger(body.slippage_bps) && body.slippage_bps >= 1 && body.slippage_bps <= 300)) throw new E2EError('BAD_SLIPPAGE', 'slippage_bps: integer 1…300 (100 = 1 %)', { field: 'slippage_bps' });
     for (const k of ['resources', 'metadata']) if (body[k] !== undefined && (typeof body[k] !== 'object' || Array.isArray(body[k]))) throw new E2EError('BAD_REQUEST', `${k} must be an object`, { field: k });
     if (body.reason !== undefined && typeof body.reason !== 'string') throw new E2EError('BAD_REQUEST', 'reason must be a string', { field: 'reason' });
     if (forRequest) {

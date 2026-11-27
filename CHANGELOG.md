@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.8 — 2026-11-29
+- Swaps on EVM networks through a signed CoW Protocol order: `wallet_request` / `wallet_preview` with `type: "swap"` and
+  `network` `evm:1`, `evm:42161`, `evm:8453`, `evm:137`, `evm:56`, `evm:43114` (`asset_in`, `asset_out`, `amount_in`,
+  `slippage_bps` 1…300, `valid_for_sec` 120…1800, `provider` auto | cow). Local checks with the wallet's codes:
+  `SWAP_NO_ROUTE` (Optimism, with alternatives), `UNSUPPORTED_NETWORK`, `UNSUPPORTED_ASSET`, `SAME_ASSET`, `BAD_AMOUNT`,
+  `BAD_SLIPPAGE`, `BAD_VALIDITY`, `PROVIDER_UNSUPPORTED`; the recipient and order parts (`to`, `receiver`, `app_data`,
+  `hooks`, `amount_out_min`, …) are refused with `BAD_REQUEST`.
+- `wallet_preview` of an EVM swap asks the CoW API for a quote from this machine (no key) and returns it in full
+  (`swap`: raw and parsed quote, expected and minimum amount, rate, fees with our fee 0, the wallet's `app_data` and its
+  hash, the order fields the wallet will sign; EthFlow for the native coin). A CoW error is a warning, not a refusal.
+- The wallet's `swap` block of a request (order, uid, signature, app_data, quote, reference, fee, steps, refund) reaches
+  the agent unchanged; summaries for open / filled orders; hints for the new codes and for an expired EthFlow order
+  (the human presses «Return funds»). `slippage_bps` out of range is now `BAD_SLIPPAGE` (was `BAD_REQUEST`).
+- USDT bridge through USDT0 / LayerZero (`type: "bridge"`, `provider: "usdt0"`, the default for USDT; USDC stays
+  `provider: "cctp"`): OFT between Ethereum, Arbitrum, Optimism, Polygon and the Legacy Mesh for TRON ↔ Ethereum /
+  Arbitrum; the recipient is always the same account. Local route check before any window (`BRIDGE_NO_ROUTE` with
+  `detail.via` for TRON ↔ Optimism / Polygon through Arbitrum, Base / BNB Chain / Avalanche without USDT0;
+  `ACCOUNT_NO_ADDRESS`; recipient, fee and minimum fields refused with `BAD_REQUEST`; `resources` only from TRON).
+  `wallet_preview` returns the static route (`bridge`: mechanism, addresses, endpoint ids, steps, token fee, approximate
+  LayerZero fee, time, our fee 0); the status summary names `bridge.state`, the LayerZero guid and the Scan link.
+  Hints for `BRIDGE_NO_ROUTE`, `BRIDGE_LIQUIDITY`, `INSUFFICIENT_TRX`, `BRIDGE_FEE_ABOVE_MAX`, `BRIDGE_ROUTE_CHANGED`,
+  `BRIDGE_NOT_DELIVERED`, `ACCOUNT_NO_ADDRESS`.
+
 ## 0.1.7 — 2026-11-28
 - Paying an HTTP 402 (x402 v2, scheme `exact`, USDC with EIP-3009 on Base, Arbitrum, Optimism, Polygon, Avalanche,
   Ethereum): `wallet_request` / `wallet_preview` with `type: "x402_pay"` (`url`, `method`, `payment_required` as

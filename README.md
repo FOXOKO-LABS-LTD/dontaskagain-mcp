@@ -24,17 +24,17 @@ modes (0600/0700) are not checked — the key is protected only by the user prof
 From npm ([dontaskagain-mcp](https://www.npmjs.com/package/dontaskagain-mcp)):
 
 ```bash
-npx -y dontaskagain-mcp@0.1.7
+npx -y dontaskagain-mcp@0.1.8
 ```
 
 Always pin the exact version — without it (or with `@latest`) npx would silently run whatever
 was published last; the extension wizard pins the version it was tested with.
 
 Fallback without access to the npm registry: the same version from the website archive (sha256 next to it:
-`https://dontaskagain.xyz/dl/dontaskagain-mcp-0.1.7.tgz.sha256`, all files: https://dontaskagain.xyz/dl/latest.json):
+`https://dontaskagain.xyz/dl/dontaskagain-mcp-0.1.8.tgz.sha256`, all files: https://dontaskagain.xyz/dl/latest.json):
 
 ```bash
-npx -y -p https://dontaskagain.xyz/dl/dontaskagain-mcp-0.1.7.tgz dontaskagain-mcp
+npx -y -p https://dontaskagain.xyz/dl/dontaskagain-mcp-0.1.8.tgz dontaskagain-mcp
 ```
 
 ## Connect an agent
@@ -56,7 +56,7 @@ DAA_PAIR=<pairing code>
 ```bash
 mkdir -p -m 700 ~/.dontaskagain
 mv ~/Downloads/dontaskagain-<name>.env ~/.dontaskagain/ && chmod 600 ~/.dontaskagain/dontaskagain-<name>.env
-claude mcp add -s user dontaskagain-<name> -e DAA_CONFIG=~/.dontaskagain/dontaskagain-<name>.env -- npx -y dontaskagain-mcp@0.1.7
+claude mcp add -s user dontaskagain-<name> -e DAA_CONFIG=~/.dontaskagain/dontaskagain-<name>.env -- npx -y dontaskagain-mcp@0.1.8
 ```
 
 **OpenAI Codex** (`~/.codex/config.toml`, shared by the CLI and the IDE extension) — the same two file lines, then:
@@ -64,13 +64,13 @@ claude mcp add -s user dontaskagain-<name> -e DAA_CONFIG=~/.dontaskagain/dontask
 ```toml
 [mcp_servers.dontaskagain-<name>]
 command = "npx"
-args = ["-y", "dontaskagain-mcp@0.1.7"]
+args = ["-y", "dontaskagain-mcp@0.1.8"]
 env = { DAA_CONFIG = "~/.dontaskagain/dontaskagain-<name>.env" }
 startup_timeout_sec = 60
 tool_timeout_sec = 330
 ```
 
-or `codex mcp add dontaskagain-<name> --env DAA_CONFIG=~/.dontaskagain/dontaskagain-<name>.env -- npx -y dontaskagain-mcp@0.1.7`
+or `codex mcp add dontaskagain-<name> --env DAA_CONFIG=~/.dontaskagain/dontaskagain-<name>.env -- npx -y dontaskagain-mcp@0.1.8`
 and add the two timeout lines yourself (the default 60 s tool timeout cuts `wallet_request_status`, which waits up
 to 300 s). Check with `codex mcp list`.
 
@@ -81,7 +81,7 @@ to 300 s). Check with `codex mcp list`.
   "mcpServers": {
     "dontaskagain-<name>": {
       "command": "npx",
-      "args": ["-y", "dontaskagain-mcp@0.1.7"],
+      "args": ["-y", "dontaskagain-mcp@0.1.8"],
       "env": { "DAA_CONFIG": "~/.dontaskagain/dontaskagain-<name>.env" }
     }
   }
@@ -101,7 +101,7 @@ On the first start the package:
 The wizard shows the **agent key fingerprint** (`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`). Compare it with:
 
 ```bash
-DAA_CONFIG=~/.dontaskagain/dontaskagain-<name>.env npx -y dontaskagain-mcp@0.1.7 whoami
+DAA_CONFIG=~/.dontaskagain/dontaskagain-<name>.env npx -y dontaskagain-mcp@0.1.8 whoami
 ```
 
 (or `wallet_status` → `e2e.agent_fp`). If it does not match, press "Does not match" in the wallet and reconnect the
@@ -129,6 +129,7 @@ The wallet marks such requests accordingly.
 | `DAA_PAIR` | one-time pairing code (24 h) | for pairing |
 | `DAA_HOME` | key and state folder, default `~/.dontaskagain` | no |
 | `DAA_X402_TEST_ALLOW` | tests only: exact `host:port` list that `wallet_x402_fetch` may reach without the address check (and over `http`); a warning is printed when set. Leave it unset | no |
+| `DAA_COW_API_BASE` | tests only: base of the CoW API for the swap preview quote (default `https://api.cow.fi`). Leave it unset | no |
 
 ## Commands
 
@@ -154,7 +155,7 @@ Each answer is a JSON object plus a short `summary` line for the model.
 - **Local checks** (`wallet_preview` and before `wallet_request`, nothing is sent when they fail), with the wallet's
   own error codes: `UNSUPPORTED_NETWORK` (served for transfers: `tron`, `evm:1`, `evm:42161`, `evm:10`,
   `evm:137`, `evm:8453`, `evm:56` (BNB Chain), `evm:43114` (Avalanche); swap on `tron`; USDC bridge between `evm:1`,
-  `evm:42161`, `evm:10`, `evm:137`, `evm:8453`; refuel `evm:1` → Base / Optimism / Arbitrum),
+  `evm:42161`, `evm:10`, `evm:137`, `evm:8453`; USDT bridge between `evm:1`, `evm:42161`, `evm:10`, `evm:137`, `tron`; refuel `evm:1` → Base / Optimism / Arbitrum),
   `UNSUPPORTED_ASSET` (on Optimism `USDT` is USDT0, the bridged USDT is `USDT.e`), `BAD_AMOUNT` (USDT, USDC, TRX:
   6 decimals; ETH, POL, BNB, AVAX: 18; on BNB Chain USDT and USDC have 18), `INVALID_ADDRESS` (TRON base58check;
   EVM `0x` + 40 hex, EIP-55 checksum when the case is mixed), `SELF_TRANSFER`. The preview also warns
@@ -171,6 +172,64 @@ Each answer is a JSON object plus a short `summary` line for the model.
 - **Hints.** On errors and on final `failed`/`rejected` with a known `error.code` the answer carries
   `hint: {do, tell_human}` — what the agent should do and what to tell the human — and the same text at the end of
   `summary` (`src/hints.ts`; the server's words never get there).
+
+## Swapping on EVM networks (CoW Protocol)
+
+On EVM networks the wallet swaps through a **signed CoW Protocol order**: Ethereum (`evm:1`), Arbitrum (`evm:42161`),
+Base (`evm:8453`), Polygon (`evm:137`), BNB Chain (`evm:56`), Avalanche (`evm:43114`). Optimism (`evm:10`) has no swaps
+(`SWAP_NO_ROUTE`). Assets: the network's native coin, USDC and USDT (Base: ETH and USDC). The human signs every step in
+the wallet window; the wallet never signs by itself. Our fee is 0 (the CoW protocol fee and the solver's gas are inside
+the rate).
+
+Ask: `wallet_request {type:"swap", network:"evm:42161", asset_in:"USDT", asset_out:"USDC", amount_in:"250",
+slippage_bps:50, valid_for_sec:600, reason}` (`amount_in` is exact, sell only; `slippage_bps` 1…300, default 50;
+`valid_for_sec` 120…1800, default 600 — how long the order lives after the human signs). `wallet_preview` with the same
+fields asks CoW for a quote from this machine and shows what the wallet will sign (`swap`: expected and minimum amount,
+rate, fees, the order fields, `app_data`).
+
+Rules:
+1. The recipient is always your own account. Never pass `to`, `receiver`, `app_data`, `hooks`, `amount_out_min`,
+   `partner_fee` or `valid_to` — the wallet builds the order and its `appData` itself (without hooks); such fields are
+   refused with `BAD_REQUEST`.
+2. The price is fixed when the human signs: `amount_out_min = quote × (1 − slippage)`. The wallet compares the quote with
+   the Chainlink reference rate and blocks it when it is more than 5 % worse (warns above 2 %).
+3. Selling an ERC-20: the window also carries an exact `approve` for the CoW VaultRelayer (USDT on Ethereum: first
+   `approve(0)`), separate transactions signed in the same window, then the order.
+4. Selling the native coin (ETH, POL, BNB, AVAX) is one EthFlow transaction. If the order expires unfilled
+   (`ORDER_EXPIRED` with `detail.refund_needed`), the coins wait in the CoW EthFlow escrow: tell the human to press
+   «Return funds» on the operation page (a separate window, a small gas fee). Never retry the swap of those coins.
+5. After signing: `broadcast` = the order is with CoW (`swap.uid`, `swap.state` open), `confirmed` = filled
+   (`swap.executed_buy_raw`, `swap.settlement_tx`). `ORDER_EXPIRED` / `ORDER_CANCELLED` / `ORDER_REJECTED` — nothing was
+   swapped; ask the human before a new request (new `client_request_id`).
+6. `SWAP_NO_ROUTE`, `AMOUNT_TOO_SMALL`, `QUOTE_UNAVAILABLE`: tell the human; do not switch networks or bridge funds on your
+   own (`detail.alternatives` lists networks with swaps).
+
+## Bridging USDT (USDT0 / LayerZero)
+
+`wallet_request` / `wallet_preview` with `type: "bridge"`, `provider: "usdt0"` (the default for `asset: "USDT"`),
+`from_network`, `to_network`, `amount` (what the account gives), `reason`; from TRON also `resources`
+(`route`, `max_cost_usdc`). USDC keeps going through Circle CCTP (`provider: "cctp"`, the default for USDC).
+
+- **Recipient** — always the same account in the destination network (its EVM address, or its TRON address when the
+  destination is TRON). There is no `to`: `to`, `recipient`, `dst_eid`, `extra_options`, `compose_msg`, `oft_cmd`,
+  `min_amount`, `min_receive`, `refund_address` (and `mode` / `delivery`, which are CCTP only) are refused
+  with `BAD_REQUEST`; any other unknown field too. An account without an address of that family gets `ACCOUNT_NO_ADDRESS`.
+- **Routes** — USDT0 OFT between Ethereum (`evm:1`, OFT Adapter over USDT), Arbitrum (`evm:42161`), Optimism
+  (`evm:10`) and Polygon (`evm:137`), no fee in the token; the Legacy Mesh for TRON ↔ Ethereum and TRON ↔ Arbitrum,
+  0.03 % in the token. TRON ↔ Optimism / Polygon is not one operation: `BRIDGE_NO_ROUTE` with `detail.via` =
+  `evm:42161` — two bridges through Arbitrum, each signed by the human, the second asked for after the first is
+  delivered. Base, BNB Chain and Avalanche have no USDT0 (`BRIDGE_NO_ROUTE`; for Base the hint offers USDC with CCTP).
+- **Fees** — the LayerZero fee in the source's native coin (towards TRON about 0.006 ETH ≈ 10 USD; from TRON about
+  5 TRX; between EVM networks cents), gas, or TRON energy and bandwidth bought through x402 (no TRX is burned);
+  approvals exactly for the amount (Ethereum USDT: first back to 0 when needed). Our fee is 0.
+- **Preview** — `wallet_preview` answers `bridge` with the static route of the built-in list: mechanism
+  (`oft`, `adapter`, `legacy_mesh`), source and destination addresses and LayerZero endpoint ids, the steps
+  (`approve_reset?`, `approve?`, `send`, `deliver` by LayerZero), the token fee, an approximate LayerZero fee, the
+  expected time. Exact amounts, the minimum to receive, the fee, the pool liquidity, gas and resources are computed by
+  the wallet when the human signs; before the window the wallet checks the Mesh pool (`BRIDGE_LIQUIDITY`).
+- **Tracking** — delivery is done by LayerZero, there is no second signature. `wallet_request_status` shows
+  `bridge.state` (`approving` → `sending` → `inflight` → `delivered` | `stuck`), `bridge.guid`, `bridge.lz_status`
+  and `bridge.links.layerzero_scan`. A bridge that is stuck or `BRIDGE_NOT_DELIVERED` is in transit: never send it again.
 
 ## Paying an HTTP 402 (x402)
 
