@@ -4,8 +4,10 @@
 
 The agent side of the [Don't Ask Again](https://dontaskagain.xyz) wallet: a stdio MCP server through which an AI agent
 (Claude Code, OpenAI Codex or any MCP client) asks the human's wallet for simple operations — transfer, swap, USDC
-bridge, gas refuel. The human reviews and signs every transaction in the
-[Chrome extension](https://github.com/FOXOKO-LABS-LTD/dontaskagain-agent-wallet); the wallet never signs on its own.
+bridge, gas refuel. The human reviews and signs every transaction in the Chrome extension
+([Chrome Web Store](https://chromewebstore.google.com/detail/lfjhjcdnafhiageojbcodejdhlohelea?utm_source=github&utm_medium=readme&utm_campaign=mcp),
+source: [dontaskagain-agent-wallet](https://github.com/FOXOKO-LABS-LTD/dontaskagain-agent-wallet)); the wallet never
+signs on its own.
 
 **End-to-end encryption.** The agent key is created and kept on the agent's machine. Every request is signed with it
 and encrypted to the wallet's key. The Signer server (including the public one operated by FOXOKO LABS LTD) is only a
@@ -39,7 +41,9 @@ npx -y -p https://dontaskagain.xyz/dl/dontaskagain-mcp-0.1.8.tgz dontaskagain-mc
 
 ## Connect an agent
 
-The wallet builds the whole command for you: **Agents → Connect agent** in the extension, choose the MCP client and
+The human installs the extension from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/lfjhjcdnafhiageojbcodejdhlohelea?utm_source=github&utm_medium=readme&utm_campaign=mcp)
+(id `lfjhjcdnafhiageojbcodejdhlohelea`). The wallet builds the whole command for you: **Agents → Connect agent** in the extension, choose the MCP client and
 "npx on the agent's machine". Secrets (token, pairing code) go into a **file**, not the command line (otherwise they
 are visible in the process list and stay in the shell history). The wallet gives you `dontaskagain-<name>.env`:
 
