@@ -43,10 +43,37 @@ export function fingerprint(sigPub: Uint8Array, kexPub: Uint8Array): string {
 }
 export const keyId = (kexPub: Uint8Array) => b64u(sha256(kexPub).subarray(0, 8));
 export const bundle = (sigPub: Uint8Array, kexPub: Uint8Array) => `${b64u(sigPub)}.${b64u(kexPub)}`;
+// 0.1.9: Ed25519 keys and R points of small order or not canonical (y ≥ p), and X25519
+// keys of small order, are never used. OpenSSL (node:crypto) accepts the identity key, with which R = identity and
+// S = 0 verify ANY message: whoever relays the mailbox could then "sign" as the wallet. The same rule as the Signer:
+// map y to curve25519 (u = (1 + y) / (1 − y)) and refuse what X25519 refuses (an all-zero shared secret).
+const P = (1n << 255n) - 19n;
+const leBig = (b: Uint8Array): bigint => { let v = 0n; for (let i = b.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[i]); return v; };
+const bigLe = (v: bigint): Buffer => { const out = Buffer.alloc(32); for (let i = 0; i < 32; i++) { out[i] = Number(v & 255n); v >>= 8n; } return out; };
+const modPow = (b: bigint, e: bigint): bigint => { let r = 1n; b %= P; while (e > 0n) { if (e & 1n) r = (r * b) % P; b = (b * b) % P; e >>= 1n; } return r; };
+const PROBE = crypto.createHash('sha256').update('daa-x25519-probe').digest();
+export function weakX25519(pub: Uint8Array): boolean {
+  if (pub.length !== 32) return true;
+  try {
+    const s = crypto.diffieHellman({ privateKey: privKey('x25519', PROBE), publicKey: pubKey('x25519', pub) });
+    return s.every((x) => x === 0);
+  } catch { return true; }
+}
+export function weakEd25519(enc: Uint8Array): boolean {
+  if (enc.length !== 32) return true;
+  const b = Buffer.from(enc);
+  b[31] &= 0x7f;
+  const y = leBig(b);
+  if (y >= P || y === 0n || y === 1n || y === P - 1n) return true;
+  const u = ((1n + y) * modPow((1n - y + P) % P, P - 2n)) % P;
+  return weakX25519(bigLe(u));
+}
 export function parseBundle(s: string): { sig: Buffer; kex: Buffer } {
   const p = String(s ?? '').trim().split('.');
   if (p.length !== 2) throw new Error('E2E_BAD_KEY: a key bundle is "<ed25519 b64url>.<x25519 b64url>"');
-  return { sig: unb64u(p[0], 32), kex: unb64u(p[1], 32) };
+  const k = { sig: unb64u(p[0], 32), kex: unb64u(p[1], 32) };
+  if (weakEd25519(k.sig) || weakX25519(k.kex)) throw new Error('E2E_WEAK_KEY: the key is of small order or not canonical');
+  return k;
 }
 
 export interface Envelope {
@@ -95,7 +122,9 @@ export function checkShape(env: any): asserts env is Envelope {
 export function verify(env: Envelope, senderSigPub: Uint8Array): boolean {
   try {
     checkShape(env);
-    return crypto.verify(null, Buffer.from(sigMessage(env, unb64u(env.ct))), pubKey('ed25519', senderSigPub), unb64u(env.sig, 64));
+    const sig = unb64u(env.sig, 64);
+    if (weakEd25519(senderSigPub) || weakEd25519(sig.subarray(0, 32))) return false; // weak key or R point
+    return crypto.verify(null, Buffer.from(sigMessage(env, unb64u(env.ct))), pubKey('ed25519', senderSigPub), sig);
   } catch { return false; }
 }
 

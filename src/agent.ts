@@ -24,7 +24,7 @@ import { checkMethod, checkPayUrl, checkX402, paymentRequiredHash, type X402Chec
 
 export { E2EError } from './util.js';
 
-export const VERSION = '0.1.8';
+export const VERSION = '0.1.10';
 /** Types an E2E request can have (0.1.7: x402_pay — a seller's HTTP 402, every payment signed by the human in its own window). */
 export const TYPES = ['transfer', 'swap', 'bridge', 'refuel', 'x402_pay'] as const;
 

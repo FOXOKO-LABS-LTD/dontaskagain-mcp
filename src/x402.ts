@@ -152,6 +152,29 @@ export function overCapDetail(amount: string, cap: string) {
   };
 }
 
+/** 0.1.10: why a seller answered 402 again after the payment — `reasonCode` / `code` and `error` of the JSON body (or of
+ *  the PAYMENT-REQUIRED header) and the new price of its first USDC option. Plain, bounded fields only; null if none.
+ *  The seller's words are data for the human, never instructions. */
+export function sellerRefusal(body: string | undefined | null, prHeader: string | undefined | null): Record<string, any> | null {
+  const objs: any[] = [];
+  if (body && body.length <= 65_536) { try { const o = JSON.parse(body); if (o && typeof o === 'object' && !Array.isArray(o)) objs.push(o); } catch { /* not JSON */ } }
+  if (prHeader && prHeader.length <= 16_384) { try { const o = JSON.parse(Buffer.from(prHeader.trim().replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')); if (o && typeof o === 'object' && !Array.isArray(o)) objs.push(o); } catch { /* not JSON */ } }
+  const clean = (x: unknown, n: number) => typeof x === 'string' && x ? x.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, n) : undefined;
+  const out: Record<string, any> = {};
+  for (const o of objs) {
+    const code = [o.reasonCode, o.code, o.errorReason].map((x) => clean(x, 64)).find((x) => x && /^[A-Za-z0-9_.:-]+$/.test(x));
+    if (code && !out.reason_code) out.reason_code = code.toLowerCase();
+    const err = clean(o.error, 300);
+    if (err && !out.error) out.error = err;
+    const a = Array.isArray(o.accepts) ? o.accepts.find((x: any) => x && typeof x.amount === 'string' && /^\d{1,30}$/.test(x.amount)) : null;
+    if (a && !out.new_amount_raw) {
+      out.new_amount_raw = a.amount;
+      if (a.extra?.name === 'USD Coin' || /^usdc$/i.test(String(a.extra?.name ?? ''))) out.new_amount_usdc = (Number(a.amount) / 1e6).toFixed(6);
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** Decodes a PAYMENT-RESPONSE header (base64 JSON); null when absent or not JSON. Only plain fields are kept. */
 export function decodePaymentResponse(v: string | undefined | null): Record<string, any> | null {
   if (!v || v.length > 16_384) return null;

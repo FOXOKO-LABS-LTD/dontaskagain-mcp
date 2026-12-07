@@ -18,8 +18,8 @@ const H: Record<string, Hint> = {
     tell_human: 'Your wallet could not reach the blockchain network in time, so nothing was signed or sent. Check the internet connection and the network (node) access of the extension, or turn on Settings → End-to-end encryption → "Read everything through the Signer" in the extension (the Signer operator then sees recipients and estimated amounts). Then tell me to try again.',
   },
   INSUFFICIENT_GAS: {
-    do: 'Not enough native coin for gas on that network (detail: network, need_native, have_native). Never buy gas yourself. If detail.refuel_hint is present you may offer that refuel intent; for a USDC bridge with delivery "self" you may retry with delivery "forwarding"; for a USDT bridge the native coin also pays the LayerZero fee (detail.lz_fee_native).',
-    tell_human: 'There is not enough of the network\'s native coin (gas) on this account. Please top it up (or let me request a refuel from Ethereum if one is offered), then I will try again.',
+    do: 'Not enough native coin for gas on that network (detail: network, need_native, have_native). If detail.refuel_hint is present, request that refuel yourself (ETH Ethereum → Base/Optimism/Arbitrum, same account, the human signs); on other networks a swap of the account\'s own USDC/USDT into the native coin also works. for a USDC bridge with delivery "self" you may retry with delivery "forwarding"; for a USDT bridge the native coin also pays the LayerZero fee (detail.lz_fee_native).',
+    tell_human: 'There is not enough of the network\'s native coin (gas) on this account. I can move some from your own funds (refuel from Ethereum or a swap) — you will sign it; if there is nothing to move, please top it up.',
   },
   INVITE_REQUIRED: {
     do: 'The public Signer accepts new wallets by invitation only. You cannot register yourself: only the human can request access and create the wallet.',
@@ -78,8 +78,12 @@ const H: Record<string, Hint> = {
     tell_human: 'The recipient is this same account, so I did not send the request. Please give me the address it should go to.',
   },
   INSUFFICIENT_BALANCE: {
-    do: 'The balance looks lower than the amount. In wallet_preview this is a warning from data the Signer reports (not signed by the wallet): you may still send the request if the human wants it; the wallet checks the real balance when the human signs. Do not top up or move funds yourself.',
+    do: 'The balance looks lower than the amount. In wallet_preview this is a warning from data the Signer reports (not signed by the wallet): you may still send the request if the human wants it; the wallet checks the real balance when the human signs. If the account lacks the asset here but you hold it in another network, you may request a bridge or swap to this same account first (the human signs it).',
     tell_human: 'The balance on this account looks lower than the amount. Please top it up or tell me a smaller amount; if you think the balance is enough, tell me and I will send the request anyway.',
+  },
+  RESOURCE_PAYMENT_FAILED: {
+    do: 'The transfer amount is not the problem: TRON energy/bandwidth are paid in USDC from this same account\'s Base address (evm:8453), and it holds too little USDC. Nothing was sent. Check this account in wallet_status (evm:8453 USDC) and move the wallet\'s own funds there yourself: bridge USDC from another network of this account to Base, swap ETH → USDC on Base, or transfer USDC on Base from another bound account to this account\'s Base address (the human signs each). When it has arrived, send the same transfer again with a new client_request_id (the old request is final). Ask the human to top up only if no bound account holds enough.',
+    tell_human: 'The account has enough for the transfer itself, but its Base address has too little USDC to pay the TRON fees (energy/bandwidth). I will move USDC there from your own funds — you sign it — and then send the transfer again.',
   },
   NOT_CANCELLABLE: {
     do: 'The request is no longer pending (signed, sent or final), so it cannot be withdrawn. Check it with wallet_request_status; do not create a reverse operation on your own.',
@@ -142,8 +146,8 @@ const H: Record<string, Hint> = {
     tell_human: 'This payment is above my per-payment ceiling in your wallet. If you want me to pay it, raise "x402 payment ceiling" for me in the extension: Agents → my agent → Settings.',
   },
   X402_INSUFFICIENT_FUNDS: {
-    do: 'Not enough USDC on the account in the seller\'s networks (error.detail.balances). Never buy or move funds yourself: ask the human to top up.',
-    tell_human: 'There is not enough USDC on this account to pay the seller. Please top it up and tell me to try again.',
+    do: 'Not enough USDC on the account in the seller\'s networks (error.detail.balances). Use the wallet\'s own funds first: wallet_status shows balances of all accounts bound to you in every network (unverified, the wallet checks when the human signs). If this account or another of your accounts holds enough elsewhere, request it yourself to the same account: type bridge (USDC via CCTP, USDT via usdt0), swap, or refuel (ETH Ethereum → L2) — the human signs each step, so you do not need permission to ask. Ask the human to top up only when no bound account holds enough. Then retry the payment once.',
+    tell_human: 'There is not enough USDC in the seller\'s network. I will move USDC from your own funds (a bridge or a swap that you sign) and then pay; if you hold none, please top up.',
   },
   X402_PENDING_EXISTS: {
     do: 'Another payment of yours is waiting for the human (error.detail.request_id). One payment at a time: wait for it (wallet_request_status) or cancel it (wallet_cancel).',
@@ -154,7 +158,7 @@ const H: Record<string, Hint> = {
     tell_human: 'The payment you signed was not used in time, so no money was taken. I can ask again if you still want the resource.',
   },
   X402_PAYMENT_REFUSED: {
-    do: 'The seller answered 402 again after the payment (error.detail.payment_response.errorReason). Do not pay again; tell the human. The money moves only if the signed authorization is used on chain — check wallet_request_status later.',
+    do: 'The seller answered 402 again after the payment (why: error.detail.payment_response.errorReason or error.detail.seller.reason_code and .error; a new price, if any, in error.detail.seller.new_amount_usdc). Do not pay again; tell the human the reason. price_changed: the price moved while the human was signing — tell the human the new price; pay it only as a new call if they want. The money moves only if the signed authorization is used on chain — check wallet_request_status later.',
     tell_human: 'The seller refused the payment I sent. I did not pay a second time; the wallet shows whether any money moved.',
   },
   X402_ALREADY_USED: {
@@ -234,7 +238,7 @@ const H: Record<string, Hint> = {
     tell_human: 'The USDT0 pool for this route does not hold enough right now. I can send a smaller amount (up to the available one) or try again later.',
   },
   INSUFFICIENT_TRX: {
-    do: 'Not enough TRX for the LayerZero fee of the bridge (paid as call_value; error.detail.need_trx, have_trx). Energy and bandwidth are bought separately through x402 and no TRX is burned for them. Never buy TRX yourself: ask the human to top up.',
+    do: 'Not enough TRX for the LayerZero fee of the bridge (paid as call_value; error.detail.need_trx, have_trx). Energy and bandwidth are bought separately through x402 and no TRX is burned for them. If the account holds USDT on TRON you may request a swap USDT → TRX on tron (the human signs); otherwise ask the human to top up TRX.',
     tell_human: 'The bridge from TRON needs a little TRX for the LayerZero fee (about 5 TRX). Please top up TRX on this account and tell me to try again.',
   },
   BRIDGE_FEE_ABOVE_MAX: {
@@ -273,10 +277,19 @@ export function hintFor(code: unknown, message?: unknown): Hint | undefined {
 /** Adds `hint` to a tool answer and its text to `summary`. */
 export function withHint<T extends Record<string, any>>(out: T, code: unknown, message?: unknown, detail?: any): T {
   let h = hintFor(code, message);
+  // the wallet reports «no USDC on Base for TRON resources» as INSUFFICIENT_BALANCE with detail.code RESOURCE_PAYMENT_FAILED
+  if (detail && detail.code === 'RESOURCE_PAYMENT_FAILED') h = H.RESOURCE_PAYMENT_FAILED;
   if (!h) return out;
   // X402_OVER_CAP: the human is told the price and the ceiling (numbers only from the detail)
   if (code === 'X402_OVER_CAP' && detail && /^\d{1,20}(\.\d{1,6})?$/.test(String(detail.amount)) && /^\d{1,20}(\.\d{1,6})?$/.test(String(detail.cap))) {
     h = { ...h, tell_human: `This payment is ${detail.amount} USDC; my per-payment ceiling in your wallet is ${detail.cap} USDC. If you want me to pay it, raise "x402 payment ceiling" for me in the extension: Agents → my agent → Settings.` };
+  }
+  // X402_PAYMENT_REFUSED: the reason code and the new price (plain values from the detail) go to the human
+  if (code === 'X402_PAYMENT_REFUSED' && detail) {
+    const why = [detail.payment_response?.errorReason, detail.seller?.reason_code].find((x) => typeof x === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(x));
+    const np = /^\d{1,20}\.\d{6}$/.test(String(detail.seller?.new_amount_usdc ?? '')) ? detail.seller.new_amount_usdc : null;
+    if (why === 'price_changed' && np) h = { ...h, tell_human: `The price changed while you were signing: the seller now asks ${np} USDC. Nothing was taken for the old price. Shall I ask you to pay the new price?` };
+    else if (why) h = { ...h, tell_human: `The seller refused the payment (${why}). I did not pay a second time; the wallet shows whether any money moved.` };
   }
   return { ...out, hint: h, summary: `${out.summary ?? ''} — ${h.do} Tell the human: "${h.tell_human}"`.replace(/^ — /, '') };
 }

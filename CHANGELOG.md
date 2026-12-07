@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.10 — unreleased
+- **Own funds first.** When USDC, USDT or gas is short in one network (`INSUFFICIENT_GAS`, `INSUFFICIENT_BALANCE`,
+  `X402_INSUFFICIENT_FUNDS`, `INSUFFICIENT_TRX`), the hints and the server instructions now tell the agent to move the
+  wallet's own funds itself — a `bridge`, `swap` or `refuel` to the same account, signed by the human as always — and to
+  ask the human for a top-up only when no bound account holds enough. Before, the agent was told never to move funds.
+- **Why the seller refused.** `X402_PAYMENT_REFUSED` (a 402 again after the payment) now carries the seller's reason
+  from the 402 body or the PAYMENT-REQUIRED header (`error.detail.seller`: `reason_code`, `error`, `new_amount_usdc`,
+  marked untrusted), not only `PAYMENT-RESPONSE.errorReason`. For `price_changed` the human is told the new price and
+  asked whether to pay it as a new call; nothing is paid twice.
+- **TRON fees without USDC on Base.** A transfer the wallet rejects as `INSUFFICIENT_BALANCE` with
+  `error.detail.code: RESOURCE_PAYMENT_FAILED` (energy/bandwidth are paid in USDC from the same account's Base address and
+  it holds too little) now gets its own hint: the amount is not the problem; move USDC to this account's Base address
+  from the wallet's own funds (bridge, swap or a transfer from another bound account), then send the transfer again.
+  Before, the agent was told that the balance was lower than the amount.
+
+## 0.1.9 — 2026-12-02
+- **Strict keys.** The wallet's and agents' Ed25519 / X25519 keys of small order or not in canonical form are refused
+  when the wallet key is pinned and when a signature is checked (the same rule as the Signer and the extension 0.3.31):
+  the Signer operator cannot forge an envelope of the wallet with a weak key.
+
 ## 0.1.8 — 2026-11-29
 - Swaps on EVM networks through a signed CoW Protocol order: `wallet_request` / `wallet_preview` with `type: "swap"` and
   `network` `evm:1`, `evm:42161`, `evm:8453`, `evm:137`, `evm:56`, `evm:43114` (`asset_in`, `asset_out`, `amount_in`,

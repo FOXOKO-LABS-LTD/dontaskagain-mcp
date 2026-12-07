@@ -50,6 +50,18 @@ test('requestAnswer: final with error.code → hint; pending → none', () => {
   assert.match(b.hint.tell_human, /Read everything through the Signer/);
 });
 
+test('requestAnswer: INSUFFICIENT_BALANCE with detail RESOURCE_PAYMENT_FAILED → USDC on Base of this account, own funds (0.1.10)', () => {
+  const r = requestAnswer({ request_id: 'awr_4', status: 'rejected', error: { code: 'INSUFFICIENT_BALANCE', message: 'rejected: insufficient_balance',
+    detail: { code: 'RESOURCE_PAYMENT_FAILED', message: 'not enough USDC on the account’s Base address to buy the resource' } } });
+  assert.match(r.hint.do, /Base address \(evm:8453\)/);
+  assert.match(r.hint.do, /new client_request_id/);
+  assert.doesNotMatch(r.hint.do, /lower than the amount/);
+  assert.match(r.hint.tell_human, /too little USDC to pay the TRON fees/);
+  assert.equal(hintFor('RESOURCE_PAYMENT_FAILED'), r.hint);
+  const plain = requestAnswer({ request_id: 'awr_5', status: 'rejected', error: { code: 'INSUFFICIENT_BALANCE', message: '' } });
+  assert.match(plain.hint.do, /lower than the amount/);
+});
+
 test('flow: the wallet rejects with AGENTS_PAUSED → the tool answer carries the hint', async () => {
   const walletPriv = { sig: c.generateKeys().sig_priv, kex: c.generateKeys().kex_priv };
   const W = { sig: c.ed25519Pub(walletPriv.sig), kex: c.x25519Pub(walletPriv.kex) };
@@ -81,7 +93,7 @@ test('cli: not configured → every tool answers E2E_NOT_CONFIGURED with a hint;
     if (input) p.stdin.end(input); else p.stdin.end();
   });
   assert.equal((await run(['--version'])).trim(), VERSION);
-  assert.equal(VERSION, '0.1.8');
+  assert.equal(VERSION, '0.1.10');
   const out = await run([], JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wallet_status', arguments: {} } }) + '\n', {});
   const r = JSON.parse(out.trim().split('\n')[0]).result.structuredContent;
   assert.equal(r.error.code, 'E2E_NOT_CONFIGURED');
