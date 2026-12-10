@@ -42,7 +42,7 @@
     "claude",
     "codex"
   ],
-  "mcpName": "io.github.FOXOKO-LABS-LTD/dontaskagain-mcp",
+  "mcpName": "xyz.dontaskagain/dontaskagain-mcp",
   "type": "module",
   "bin": {
     "dontaskagain-mcp": "dist/cli.js"

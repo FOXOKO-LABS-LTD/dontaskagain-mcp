@@ -10,6 +10,8 @@ Texts and metadata only; the code, the tools and their arguments are unchanged.
   USDC bridge; fees from the wallet's own funds; the bounds the human sets) and explains the name. The wallet still
   never signs on its own.
 - `server.json` title: "Don't Ask Again — agent wallet (TRON, EVM, x402)".
+- MCP Registry name: `xyz.dontaskagain/dontaskagain-mcp` (the site's domain), in `server.json` and `mcpName` of
+  `package.json`; was `io.github.FOXOKO-LABS-LTD/dontaskagain-mcp`.
 - npm keywords: added `mcp-wallet`, `ai-agents`, `agent-wallet`, `x402`, `http-402`, `trc20`, `trx`, `base`,
   `ethereum`, `arbitrum`, `stablecoin`, `payments`, `self-custody`, `chrome-extension`.
 

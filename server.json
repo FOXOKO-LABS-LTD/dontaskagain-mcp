@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.FOXOKO-LABS-LTD/dontaskagain-mcp",
+  "name": "xyz.dontaskagain/dontaskagain-mcp",
   "title": "Don't Ask Again — agent wallet (TRON, EVM, x402)",
   "description": "Agent wallet for TRON, EVM and x402: keys stay with the human, one click approves each operation",
   "websiteUrl": "https://dontaskagain.xyz",
