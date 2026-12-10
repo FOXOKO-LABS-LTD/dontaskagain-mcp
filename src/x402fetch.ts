@@ -65,7 +65,7 @@ export async function x402Fetch(agent: Agent, a: Record<string, any>): Promise<R
     const pr = decodePaymentRequired(raw);
     if (pr.x402Version !== 2) throw new E2EError('X402_UNSUPPORTED', `x402 version ${JSON.stringify(pr.x402Version ?? null)} is not supported: the wallet pays x402 v2 only`, { reason: 'version' });
     const args: Record<string, any> = { type: 'x402_pay', url, method, payment_required: raw, max_amount: a.max_amount, reason: a.reason };
-    for (const k of ['account', 'network', 'client_request_id', 'expires_in', 'metadata']) if (a[k] !== undefined && a[k] !== null) args[k] = a[k];
+    for (const k of ['account', 'payer_account', 'network', 'client_request_id', 'expires_in', 'metadata']) if (a[k] !== undefined && a[k] !== null) args[k] = a[k];
     const { lr } = await agent.createRequest(args);
     requestId = lr.request.request_id;
   }

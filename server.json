@@ -1,20 +1,20 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.FOXOKO-LABS-LTD/dontaskagain-mcp",
-  "title": "Don't Ask Again",
-  "description": "Agent asks, human signs: wallet requests for AI agents, end-to-end encrypted, keys stay in browser",
+  "title": "Don't Ask Again — agent wallet (TRON, EVM, x402)",
+  "description": "Agent wallet for TRON, EVM and x402: keys stay with the human, one click approves each operation",
   "websiteUrl": "https://dontaskagain.xyz",
   "repository": {
     "url": "https://github.com/FOXOKO-LABS-LTD/dontaskagain-mcp",
     "source": "github"
   },
-  "version": "0.1.10",
+  "version": "0.1.12",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dontaskagain-mcp",
-      "version": "0.1.10",
+      "version": "0.1.12",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

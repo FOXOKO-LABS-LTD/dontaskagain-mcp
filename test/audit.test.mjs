@@ -56,7 +56,7 @@ async function paired(w, url, home, extra) {
   assert.ok(a.paired, 'setup: not paired');
   return a;
 }
-const envOf = (w, url, home, extra = {}) => ({ ...process.env, DAA_URL: url, DAA_TOKEN: TOKEN, DAA_WALLET: w.walletBundle, DAA_PAIR: w.code, DAA_HOME: home, DAA_CONFIG: '', ...extra });
+const envOf = (w, url, home, extra = {}) => ({ ...process.env, DAA_URL: url, DAA_TOKEN: TOKEN, DAA_WALLET: w.walletBundle, DAA_PAIR: w.code, DAA_HOME: home, DAA_CONFIG: '', DAA_UPDATE_CHECK: '0', ...extra });
 function run(args, env, input, ms = 20000) {
   return new Promise((res) => {
     const p = spawn(process.execPath, [CLI, ...args], { env });
@@ -182,7 +182,7 @@ test('simultaneous cold starts make exactly one key (lock + exclusive create)', 
   const walletBundle = c.bundle(c.generateKeys().sig, c.generateKeys().kex);
   for (let round = 0; round < 6; round++) {
     const home = tmpHome();
-    const env = { ...process.env, DAA_URL: 'http://127.0.0.1:9', DAA_TOKEN: 'aw_ag_race0001_abcDEF', DAA_WALLET: walletBundle, DAA_HOME: home, DAA_CONFIG: '' };
+    const env = { ...process.env, DAA_URL: 'http://127.0.0.1:9', DAA_TOKEN: 'aw_ag_race0001_abcDEF', DAA_WALLET: walletBundle, DAA_HOME: home, DAA_CONFIG: '', DAA_UPDATE_CHECK: '0' };
     const outs = await Promise.all([1, 2, 3, 4, 5].map(() => run(['whoami'], env)));
     const fps = new Set(outs.map((o) => { assert.equal(o.status, 0, o.stderr); return JSON.parse(o.stdout).agent_fp; }));
     assert.equal(fps.size, 1, `round ${round}: ${[...fps].join(', ')}`);
@@ -504,7 +504,7 @@ test('preview: TRON addresses compared case-sensitively, EVM not; honest decisio
 
 test('engines: the minimum Node is the one the tests need (>= 20.19)', () => {
   assert.equal(PKG.engines.node, '>=20.19');
-  assert.equal(PKG.version, '0.1.10');
+  assert.equal(PKG.version, '0.1.12');
 });
 
 test('misc: "__proto__" ids are ordinary keys', async () => {

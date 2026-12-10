@@ -165,7 +165,7 @@ test('wallet key pinning and key rotation on a new pairing code', async () => {
 test('stdio MCP: initialize, tools/list, tools/call over the CLI', async () => {
   const s = await setup({ onRequest: (req, answer) => setTimeout(() => answer({ status: 'rejected', decision: { by: 'human' } }), 50) });
   try {
-    const p = spawn(process.execPath, [CLI], { env: { ...process.env, DAA_URL: s.url, DAA_TOKEN: TOKEN, DAA_WALLET: s.cfg.walletBundle, DAA_PAIR: s.code, DAA_HOME: s.home }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(process.execPath, [CLI], { env: { ...process.env, DAA_URL: s.url, DAA_TOKEN: TOKEN, DAA_WALLET: s.cfg.walletBundle, DAA_PAIR: s.code, DAA_HOME: s.home, DAA_UPDATE_CHECK: '0' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const answers = new Map();
     let buf = '';
     p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); answers.set(m.id, m); } });

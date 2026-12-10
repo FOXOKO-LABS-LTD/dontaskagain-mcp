@@ -24,6 +24,7 @@ Environment (the wallet's "connect agent" wizard gives the exact command):
   DAA_URL      Signer address (https)    DAA_TOKEN      agent token aw_…
   DAA_WALLET   wallet key (sig.kex)      DAA_WALLET_ID  wallet id wal_…
   DAA_PAIR     one-time pairing code     DAA_HOME       key folder (default ~/.dontaskagain)
+  DAA_UPDATE_CHECK=0  no check for a newer version (otherwise at most once per 24 h, notice only)
 `;
 
 async function main() {

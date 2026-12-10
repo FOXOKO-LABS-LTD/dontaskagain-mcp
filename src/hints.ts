@@ -82,8 +82,12 @@ const H: Record<string, Hint> = {
     tell_human: 'The balance on this account looks lower than the amount. Please top it up or tell me a smaller amount; if you think the balance is enough, tell me and I will send the request anyway.',
   },
   RESOURCE_PAYMENT_FAILED: {
-    do: 'The transfer amount is not the problem: TRON energy/bandwidth are paid in USDC from this same account\'s Base address (evm:8453), and it holds too little USDC. Nothing was sent. Check this account in wallet_status (evm:8453 USDC) and move the wallet\'s own funds there yourself: bridge USDC from another network of this account to Base, swap ETH → USDC on Base, or transfer USDC on Base from another bound account to this account\'s Base address (the human signs each). When it has arrived, send the same transfer again with a new client_request_id (the old request is final). Ask the human to top up only if no bound account holds enough.',
-    tell_human: 'The account has enough for the transfer itself, but its Base address has too little USDC to pay the TRON fees (energy/bandwidth). I will move USDC there from your own funds — you sign it — and then send the transfer again.',
+    do: 'The transfer amount is not the problem: TRON energy/bandwidth are paid in USDC on Base (evm:8453), and no account could pay them. Nothing was sent. Since 0.1.11 (extension 0.3.34+) the payer need not be this account: the wallet window puts another account of the human with USDC on Base in its place and the human may change it; you may also suggest one of YOUR bound accounts that holds USDC on Base with payer_account (check wallet_status, evm:8453 USDC) and send the same transfer again with a new client_request_id (the old request is final). If none of your accounts holds enough, move the wallet\'s own funds to Base yourself (bridge USDC, swap ETH → USDC on Base; the human signs each), then resend. Ask the human to top up only if no account holds enough.',
+    tell_human: 'The account has enough for the transfer itself, but no account could pay the TRON fees (energy/bandwidth) in USDC on Base. I will send it again with an account that holds USDC on Base as the payer — you can choose the payer in the wallet window — or move USDC to Base from your own funds first.',
+  },
+  PAYER_ACCOUNT_UNSUPPORTED: {
+    do: 'The wallet extension is older than 0.3.34 and does not take payer_account. Send the same request without payer_account (the account of the request pays); if that account lacks USDC, move the wallet\'s own funds to it first.',
+    tell_human: 'Your wallet extension cannot take my suggestion of which account pays yet; I will send the request without it. Updating the extension lets you pick the paying account in the window.',
   },
   NOT_CANCELLABLE: {
     do: 'The request is no longer pending (signed, sent or final), so it cannot be withdrawn. Check it with wallet_request_status; do not create a reverse operation on your own.',
@@ -146,7 +150,7 @@ const H: Record<string, Hint> = {
     tell_human: 'This payment is above my per-payment ceiling in your wallet. If you want me to pay it, raise "x402 payment ceiling" for me in the extension: Agents → my agent → Settings.',
   },
   X402_INSUFFICIENT_FUNDS: {
-    do: 'Not enough USDC on the account in the seller\'s networks (error.detail.balances). Use the wallet\'s own funds first: wallet_status shows balances of all accounts bound to you in every network (unverified, the wallet checks when the human signs). If this account or another of your accounts holds enough elsewhere, request it yourself to the same account: type bridge (USDC via CCTP, USDT via usdt0), swap, or refuel (ETH Ethereum → L2) — the human signs each step, so you do not need permission to ask. Ask the human to top up only when no bound account holds enough. Then retry the payment once.',
+    do: 'Not enough USDC in the seller\'s networks on the account — and (extension 0.3.34+) on no other account of the human either, otherwise the window would offer another payer (error.detail.balances). Use the wallet\'s own funds first: wallet_status shows balances of all accounts bound to you in every network (unverified, the wallet checks when the human signs). If this account or another of your accounts holds enough elsewhere, request it yourself to the same account: type bridge (USDC via CCTP, USDT via usdt0), swap, or refuel (ETH Ethereum → L2) — the human signs each step, so you do not need permission to ask. Ask the human to top up only when no bound account holds enough. Then retry the payment once.',
     tell_human: 'There is not enough USDC in the seller\'s network. I will move USDC from your own funds (a bridge or a swap that you sign) and then pay; if you hold none, please top up.',
   },
   X402_PENDING_EXISTS: {

@@ -1,6 +1,43 @@
 # Changelog
 
-## 0.1.10 — unreleased
+## 0.1.12 — 2026-12-10
+Texts and metadata only; the code, the tools and their arguments are unchanged.
+- **New description.** README, the npm description, `server.json` (MCP Registry) and the server's `instructions` now
+  say what the package is for in the first line: an agent wallet for TRON, EVM networks and x402, where the human keeps
+  the keys in the Chrome extension and approves each operation, with all its steps, in one window. The README opens
+  with the points that set it apart (TRON, EVM and x402 in one wallet; keys only with the human; requests signed and
+  end-to-end encrypted; one window per operation, including the TRON energy within the shown ceiling and the mint of a
+  USDC bridge; fees from the wallet's own funds; the bounds the human sets) and explains the name. The wallet still
+  never signs on its own.
+- `server.json` title: "Don't Ask Again — agent wallet (TRON, EVM, x402)".
+- npm keywords: added `mcp-wallet`, `ai-agents`, `agent-wallet`, `x402`, `http-402`, `trc20`, `trx`, `base`,
+  `ethereum`, `arbitrum`, `stablecoin`, `payments`, `self-custody`, `chrome-extension`.
+
+## 0.1.11 — 2026-12-08
+- **Who pays an x402 payment (`payer_account`).** `wallet_x402_fetch`, `wallet_request` type `x402_pay` and a TRON
+  `transfer` (its energy/bandwidth are bought through x402 with USDC on Base) take an optional `payer_account`: one of
+  the agent's own bound accounts (id or name) suggested as the payer. It is checked locally (bound to this agent, has
+  an EVM address: `ACCOUNT_NOT_BOUND` / `ACCOUNT_NO_ADDRESS`) and sent only to a wallet whose signed view lists it in
+  `accepts` (extension 0.3.34+); an older wallet gets nothing and the call answers `PAYER_ACCOUNT_UNSUPPORTED`. The
+  human chooses the payer in the window (any account of theirs — when the account of the request has too little, the
+  window puts one in its place by itself); the agent sees only the result: `paid_by: {other_account: true[, account]}`
+  in the request (the account id only when it is bound to the agent) and a line in the summary. Tool descriptions,
+  README and the hints are updated: `RESOURCE_PAYMENT_FAILED` now says that no account could pay and suggests
+  `payer_account` or the human's choice in the window; `X402_INSUFFICIENT_FUNDS` says no account of the human could pay.
+- **Update notice.** At most once per 24 h (when `wallet_status` is called; 3 s at most, silent on any failure) the
+  package reads `https://dontaskagain.xyz/dl/latest.json` with the same transport rules as `wallet_x402_fetch`
+  (`https` only, redirects only within the site, bounded answer) and keeps the result in `$DAA_HOME/update-check.json`
+  (0600). When a newer version is published, `wallet_status` and `whoami` include `update_available: {current, latest,
+  command, hint}` — `command` pins the exact version (`npx -y dontaskagain-mcp@<latest>`), built by the package from a
+  strictly checked `x.y.z`, never copied from the file — and the summary asks the agent to tell the human how to
+  update (change the pinned version in the MCP client configuration, restart the client). Nothing is installed or run.
+  `DAA_UPDATE_CHECK=0` turns it off; `whoami` reads only the last result (no network).
+- **The client version in every request.** Requests and cancels carry `client: {name: "dontaskagain-mcp", version}`
+  inside the encrypted payload (the pairing already did), so the wallet can show each agent's package version. A
+  request carries it only when the wallet's signed view lists `client` in `accepts` (extension 0.3.33+); an older
+  extension gets the request exactly as before.
+
+## 0.1.10 — 2026-12-07
 - **Own funds first.** When USDC, USDT or gas is short in one network (`INSUFFICIENT_GAS`, `INSUFFICIENT_BALANCE`,
   `X402_INSUFFICIENT_FUNDS`, `INSUFFICIENT_TRX`), the hints and the server instructions now tell the agent to move the
   wallet's own funds itself — a `bridge`, `swap` or `refuel` to the same account, signed by the human as always — and to

@@ -21,10 +21,13 @@ import { USDT0_FORBIDDEN } from './usdt0.js';
 /** USDT bridge fields that are accepted only to be refused with the wallet's own reason (validate.ts). */
 const USDT0_FORBIDDEN_FIELDS = USDT0_FORBIDDEN.filter((f) => !['mode', 'delivery'].includes(f));
 import { checkMethod, checkPayUrl, checkX402, paymentRequiredHash, type X402Check } from './x402.js';
+import { checkForUpdate, readUpdateCache, updateCheckEnabled, updateNotice, type UpdateAvailable } from './update.js';
 
 export { E2EError } from './util.js';
 
-export const VERSION = '0.1.10';
+export const VERSION = '0.1.12';
+/** Who sends the requests (0.1.11: inside every request and cancel envelope, encrypted — the Signer never sees it). */
+export const CLIENT = { name: 'dontaskagain-mcp', version: VERSION } as const;
 /** Types an E2E request can have (0.1.7: x402_pay — a seller's HTTP 402, every payment signed by the human in its own window). */
 export const TYPES = ['transfer', 'swap', 'bridge', 'refuel', 'x402_pay'] as const;
 
@@ -36,18 +39,21 @@ const AT_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/;
 /** Fields a tool call may carry, by type. Protocol fields (t, request_id, created_at, expires_at) are never taken from arguments. */
 const COMMON_FIELDS = ['type', 'account', 'network', 'reason', 'expires_in', 'client_request_id', 'metadata'];
 export const FIELDS_BY_TYPE: Record<string, string[]> = {
-  transfer: ['asset', 'to', 'amount', 'resources'],
+  transfer: ['asset', 'to', 'amount', 'resources', 'payer_account'],
   swap: ['asset_in', 'asset_out', 'amount_in', 'slippage_bps', 'resources', 'provider', 'valid_for_sec'],
   bridge: ['from_network', 'to_network', 'asset', 'amount', 'provider', 'mode', 'delivery', 'resources', ...USDT0_FORBIDDEN_FIELDS],
   refuel: ['from_network', 'to_network', 'amount_eth'],
-  x402_pay: ['url', 'method', 'payment_required', 'max_amount', 'accept_index'],
+  x402_pay: ['url', 'method', 'payment_required', 'max_amount', 'accept_index', 'payer_account'],
 };
 const TOOL_FIELDS = ['wait_seconds'];
-const STRING_FIELDS = ['account', 'network', 'asset', 'provider', 'to', 'from_network', 'to_network', 'mode', 'delivery', 'asset_in', 'asset_out'];
+const STRING_FIELDS = ['account', 'payer_account', 'network', 'asset', 'provider', 'to', 'from_network', 'to_network', 'mode', 'delivery', 'asset_in', 'asset_out'];
 const AMOUNT_FIELDS = ['amount', 'amount_in', 'amount_eth', 'max_amount'];
 
 export interface Config {
   url: string; token: string; walletBundle?: string; walletId?: string; pairCode?: string; home: string;
+  /** 0.1.11: look for a newer package version. configFromEnv sets it (on unless DAA_UPDATE_CHECK=0); an Agent built
+   * from a hand-made Config (a library user, the tests) checks nothing unless it is true. */
+  updateCheck?: boolean;
   log?: (s: string) => void;
 }
 
@@ -63,6 +69,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     walletId: get('DAA_WALLET_ID') || undefined,
     pairCode: get('DAA_PAIR') || undefined,
     home: daaHome(home ? { DAA_HOME: home } : {}),
+    updateCheck: updateCheckEnabled(get('DAA_UPDATE_CHECK')),
   };
 }
 
@@ -190,13 +197,27 @@ export class Agent {
   whoami() {
     const spentCode = !!this.kf.paired && !!this.cfg.pairCode && this.kf.pair?.code_hash === sha256hex('daa-pair-code\n' + this.cfg.pairCode);
     const newCode = !!this.cfg.pairCode && this.kf.pair?.code_hash !== sha256hex('daa-pair-code\n' + this.cfg.pairCode);
+    const upd = this.updateAvailable(); // the last check's result only: whoami makes no network call
     return {
       agent_id: this.agentId, agent_fp: this.kf.fp, agent_key: agentBundle(this.kf), wallet_fp: this.kf.wallet.fp,
       wallet_id: this.kf.wallet.wallet_id ?? null, paired: this.kf.paired, pair_pending: !!this.kf.pair && !this.kf.paired,
       key_file: keyPath(this.cfg.home, this.agentId), signer: this.api.base, version: VERSION,
+      ...(upd ? { update_available: upd } : {}),
       ...(spentCode ? { hint: 'paired: the pairing code is spent — you can remove DAA_PAIR from the MCP configuration' } : {}),
       ...(newCode ? { hint: 'a new DAA_PAIR is set: the MCP server makes a new key at its next start (whoami changes nothing)' } : {}),
     };
+  }
+
+  /** 0.1.11: a newer package version from the last check (the cache only: no network). null when none or turned off. */
+  updateAvailable(): UpdateAvailable | null {
+    if (this.cfg.updateCheck !== true) return null;
+    return updateNotice(VERSION, readUpdateCache(this.cfg.home));
+  }
+
+  /** 0.1.11: the check itself — at most once per 24 h, ~3 s at most, never throws; then the notice. */
+  async checkUpdate(): Promise<UpdateAvailable | null> {
+    if (this.cfg.updateCheck !== true) return null;
+    return updateNotice(VERSION, await checkForUpdate({ home: this.cfg.home }));
   }
 
   /**
@@ -257,7 +278,7 @@ export class Agent {
         const payload = {
           t: 'pair', agent_id: this.agentId, keys: { sig: k.sig, kex: k.kex }, wallet_fp: this.kf.wallet.fp,
           proof: pairProof(code, { wallet_id: this.kf.wallet.wallet_id!, agent_id: this.agentId, sig: k.sig, kex: k.kex, wallet_fp: this.kf.wallet.fp }),
-          client: { name: 'dontaskagain-mcp', version: VERSION },
+          client: { ...CLIENT },
         };
         p.env = this.sealToWallet(payload);
         p.env_id = p.env.id;
@@ -488,11 +509,20 @@ export class Agent {
         account = accs.find((x) => x.id === ag.default_account) ?? accs[0] ?? null;
       }
       if (account) body.account = account.id;
+      // 0.1.11: payer_account — one of YOUR accounts suggested to pay the x402 payment; the human picks the payer in the
+      // window (it may be any account of theirs — you learn only the result)
+      if (body.payer_account !== undefined) {
+        const pa = accs.find((x) => x.id === body.payer_account || x.name === body.payer_account);
+        if (!pa) throw new E2EError('ACCOUNT_NOT_BOUND', `payer_account ${String(body.payer_account).slice(0, 64)} is not bound to this agent: suggest only your own accounts (the human may choose any account in the window)`, { field: 'payer_account', bound: accs.map((x) => x.id) });
+        if (!pa.addresses || typeof pa.addresses.evm !== 'string') throw new E2EError('ACCOUNT_NO_ADDRESS', `account ${String(pa.name ?? pa.id).slice(0, 40)} has no EVM address to pay from`, { field: 'payer_account' });
+        body.payer_account = pa.id;
+      }
       if (Array.isArray(ag.allowed_types) && !ag.allowed_types.includes(type)) throw new E2EError('TYPE_NOT_ALLOWED', `type ${type} is not allowed for this agent (the human sets it in the wallet)`, { allowed_types: ag.allowed_types });
     }
     // 0.1.5: network served, asset listed, amount precision, recipient format — the wallet's codes, before any window
     let spend: Spend | null;
     let x402: X402Check | undefined;
+    if (body.payer_account !== undefined && type === 'transfer' && body.network !== 'tron') throw new E2EError('BAD_REQUEST', 'payer_account is for x402_pay and a TRON transfer (it pays the energy/bandwidth through x402)', { field: 'payer_account' });
     if (type === 'x402_pay') {
       x402 = checkX402(body, view, account, this.pendingPayment());
       spend = { network: x402.terms.network, asset: 'USDC', amount: x402.terms.amount, raw: BigInt(x402.terms.amount_raw), decimals: 6 };
@@ -518,6 +548,8 @@ export class Agent {
     }
     const view = await this.view().catch(() => this.state.view?.payload ?? null);
     const { body, type, account, expiresIn, x402 } = this.check(args, view, true);
+    // 0.1.11: a wallet that does not list payer_account in its signed view would refuse the whole request
+    if (body.payer_account !== undefined && !viewAccepts(view, 'payer_account')) throw new E2EError('PAYER_ACCOUNT_UNSUPPORTED', 'this wallet extension does not take payer_account yet (it needs 0.3.34 or later): send the request without payer_account — the human sees the account that pays in the window', { field: 'payer_account' });
     body.client_request_id ??= 'mcp-' + uuid();
     const { metadata, ...forHash } = body;
     const bodyHash = sha256hex(canonical(forHash));
@@ -525,8 +557,9 @@ export class Agent {
     const request_id = 'awr_' + randomB64u(16);
     const created_at = nowSec(created), expires_at = nowSec(new Date(created.getTime() + expiresIn * 1000));
     const { expires_in, ...rest } = body;
-    // protocol fields last: arguments can never set them
-    const payload = { ...rest, t: 'request', request_id, created_at, expires_at };
+    // protocol fields last: arguments can never set them. 0.1.11: `client` only to a wallet whose signed view says it
+    // takes it (view.accepts) — an older extension refuses unknown fields in some request types (x402_pay)
+    const payload = { ...rest, ...(viewAccepts(view, 'client') ? { client: { ...CLIENT } } : {}), t: 'request', request_id, created_at, expires_at };
     const env = this.sealToWallet(payload);
     const intent: Record<string, any> = {};
     for (const [k, v] of Object.entries(rest)) if (!['type', 'account', 'network', 'reason', 'metadata', 'client_request_id'].includes(k)) intent[k] = v;
@@ -575,7 +608,8 @@ export class Agent {
     const st = String(shownRequest(lr.request).status);
     if (st !== 'pending') throw new E2EError('NOT_CANCELLABLE', `request is ${st}`, { status: st });
     await this.walletId();
-    const r = await this.api.req('POST', '/v1/e2e/envelopes', this.sealToWallet({ t: 'cancel', request_id: requestId }));
+    // 0.1.11: `client` in a cancel — every extension reads only request_id there
+    const r = await this.api.req('POST', '/v1/e2e/envelopes', this.sealToWallet({ t: 'cancel', request_id: requestId, client: { ...CLIENT } }));
     if (r.status >= 400) throw Api.fromResponse(r);
     this.update(() => { const x = this.state.requests[requestId]; if (x) x.cancel_sent_at = new Date().toISOString(); });
     await this.waitUntil(() => this.state.requests[requestId]?.request.status !== 'pending', 5).catch(() => false);
@@ -599,6 +633,11 @@ export class Agent {
     const lr = this.state.requests[requestId] ?? lr0;
     return { request: shownRequest(lr.request), events: lr.events.slice(n0) };
   }
+}
+
+/** 0.1.11: the wallet's signed view lists the optional request fields it takes (`accepts`, e.g. ["client"]). */
+export function viewAccepts(view: any, field: string): boolean {
+  return Array.isArray(view?.accepts) && view.accepts.includes(field);
 }
 
 /** A wallet error detail as data: plain keys, numbers, booleans, short cleaned strings, depth ≤ 3. */

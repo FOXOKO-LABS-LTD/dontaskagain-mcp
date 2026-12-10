@@ -275,7 +275,7 @@ export function saveState(home: string, agentId: string, s: State) {
 
 // ---- config file (DAA_CONFIG): secrets out of the command line ----
 
-export const CONFIG_KEYS = ['DAA_URL', 'DAA_TOKEN', 'DAA_WALLET', 'DAA_WALLET_ID', 'DAA_PAIR', 'DAA_HOME'] as const;
+export const CONFIG_KEYS = ['DAA_URL', 'DAA_TOKEN', 'DAA_WALLET', 'DAA_WALLET_ID', 'DAA_PAIR', 'DAA_HOME', 'DAA_UPDATE_CHECK'] as const;
 
 /** KEY=VALUE lines (# comments, optional "export ", optional quotes). Must be ours with mode 600. */
 export function readConfigFile(file: string): Record<string, string> {
